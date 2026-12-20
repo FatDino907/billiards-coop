@@ -890,12 +890,46 @@ function drawSpectators(now) {
 }
 
 function drawFeltWatermark() {
-  const im = IMG.mascot;
-  if (!im || !im.complete || !im.naturalWidth) return;
-  const size = 230;
-  ctx.save(); ctx.globalAlpha = 0.10; ctx.globalCompositeOperation = 'soft-light';
+  const im = IMG.nando || IMG.mascot;
+  ctx.save();
   ctx.beginPath(); ctx.rect(0, 0, L, W); ctx.clip();
-  ctx.drawImage(im, L / 2 - size / 2, W / 2 - size / 2, size, size);
+  ctx.translate(L / 2, W / 2);
+  if (view.portrait) ctx.rotate(Math.PI / 2);
+  const rad = 86;
+  // subtle crossed cues behind the circular crest
+  ctx.save();
+  ctx.globalAlpha = 0.13;
+  ctx.strokeStyle = '#f6e3b4';
+  ctx.lineCap = 'round';
+  [-0.58, 0.58].forEach(ang => {
+    ctx.save(); ctx.rotate(ang);
+    ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-rad - 36, 0); ctx.lineTo(rad + 36, 0); ctx.stroke();
+    ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-rad - 24, 0); ctx.lineTo(rad + 24, 0); ctx.stroke();
+    ctx.restore();
+  });
+  ctx.restore();
+  // soft circular Nando portrait woven into the felt (no square edges!)
+  if (im && im.complete && im.naturalWidth) {
+    ctx.save();
+    ctx.beginPath(); ctx.arc(0, 0, rad - 8, 0, Math.PI * 2); ctx.clip();
+    ctx.globalAlpha = 0.18;
+    ctx.drawImage(im, -(rad - 8), -(rad - 8), (rad - 8) * 2, (rad - 8) * 2);
+    ctx.restore();
+  }
+  // delicate double crest ring & 4 tiny accent diamonds
+  ctx.globalAlpha = 0.22;
+  ctx.strokeStyle = '#f6e3b4';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.arc(0, 0, rad - 5, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 1.2;
+  ctx.setLineDash([4, 5]);
+  ctx.beginPath(); ctx.arc(0, 0, rad + 3, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#f6e3b4';
+  [0, Math.PI / 2, Math.PI, Math.PI * 1.5].forEach(a => {
+    const px = Math.cos(a) * (rad + 3), py = Math.sin(a) * (rad + 3);
+    ctx.beginPath(); ctx.arc(px, py, 2.6, 0, Math.PI * 2); ctx.fill();
+  });
   ctx.restore();
 }
 
@@ -1210,16 +1244,18 @@ function toast(text) { const t = $('#toast'); t.textContent = text; t.classList.
 //  - grab the cue stick (behind the cue ball) and pull straight back to charge; release to shoot
 //  - slide the pull back toward the cue ball (power ~0) to cancel
 let drag = null;
-const PULL_FULL = 170; // world units of pull for full power
+const PULL_FULL = 145; // world units of pull for full power
 function ptrWorld(e) { const rect = canvas.getBoundingClientRect(); return screenToWorld(e.clientX - rect.left, e.clientY - rect.top); }
 function stickLen() { return view.portrait ? 250 : 330; }
-function onCueStick(w) {
+function nearCueOrStick(w) {
   const cb = cueBall();
-  const bx = -Math.cos(G.aim), by = -Math.sin(G.aim);
   const vx = w.x - cb.x, vy = w.y - cb.y;
+  const dist = Math.hypot(vx, vy);
+  if (dist < 105) return true; // generous grab zone right around the cue ball
+  const bx = -Math.cos(G.aim), by = -Math.sin(G.aim);
   const along = vx * bx + vy * by;
   const perp = Math.abs(vx * by - vy * bx);
-  return along > R * 0.4 && along < R + 8 + stickLen() + 30 && perp < 30;
+  return along > -30 && along < R + 8 + stickLen() + 90 && perp < 90;
 }
 canvas.addEventListener('pointerdown', e => {
   Snd.init();
@@ -1233,14 +1269,16 @@ canvas.addEventListener('pointerdown', e => {
   if (G.phase === 'place') {
     const cb = cueBall();
     drag = { kind: 'place', id: e.pointerId, dx: cb.x - w.x, dy: cb.y - w.y };
-    if (Math.hypot(cb.x - w.x, cb.y - w.y) > R * 3.2) { drag.dx = 0; drag.dy = 0; moveCue(w.x, w.y); }
+    if (Math.hypot(cb.x - w.x, cb.y - w.y) > R * 3.5) { drag.dx = 0; drag.dy = 0; moveCue(w.x, w.y); }
     return;
   }
   if (G.phase === 'aim') {
-    if (onCueStick(w)) {
+    if (nearCueOrStick(w)) {
       const cb = cueBall();
-      const bx = -Math.cos(G.aim), by = -Math.sin(G.aim);
-      drag = { kind: 'pull', id: e.pointerId, aim: G.aim, startAlong: (w.x - cb.x) * bx + (w.y - cb.y) * by, active: false };
+      const startDist = Math.hypot(w.x - cb.x, w.y - cb.y);
+      // slingshot: if starting close to cue ball, pull from 0; if starting along stick, pull from slightly inside finger
+      const baseDist = startDist < R * 2.5 ? 0 : Math.max(0, startDist - 12);
+      drag = { kind: 'pull', id: e.pointerId, baseDist, startX: w.x, startY: w.y, active: false };
     } else {
       drag = { kind: 'aim', id: e.pointerId };
       aimAt(w);
@@ -1255,20 +1293,16 @@ canvas.addEventListener('pointermove', e => {
   else if (drag.kind === 'pull') {
     const cb = cueBall();
     const vx = w.x - cb.x, vy = w.y - cb.y;
-    const bx = -Math.cos(drag.aim), by = -Math.sin(drag.aim);
-    const along = vx * bx + vy * by;
-    const pulled = along - drag.startAlong;
-    if (!drag.active && pulled > 6) drag.active = true;
+    const dist = Math.hypot(vx, vy);
+    const moved = Math.hypot(w.x - drag.startX, w.y - drag.startY);
+    if (!drag.active && (moved > 8 || dist - drag.baseDist > 10)) drag.active = true;
     if (!drag.active) return;
-    // rotate while pulling: the pointer stays "behind" the cue ball
-    if (Math.hypot(vx, vy) > R * 1.2) {
-      let a = Math.atan2(vy, vx) + Math.PI;
-      // limit wild flips: normalize relative to starting aim
-      G.aim = a;
+    // slingshot aim: move finger anywhere around cue ball to aim 360° opposite the pull
+    if (dist > R * 0.9) {
+      G.aim = Math.atan2(cb.y - w.y, cb.x - w.x);
     }
-    const nbx = -Math.cos(G.aim), nby = -Math.sin(G.aim);
-    const alongNow = vx * nbx + vy * nby;
-    G.power = Math.max(0, Math.min(1, (alongNow - drag.startAlong) / PULL_FULL));
+    const pulled = Math.max(0, dist - drag.baseDist);
+    G.power = Math.max(0, Math.min(1, pulled / PULL_FULL));
     G.pulling = true;
     updatePower(); sendAim();
   }
@@ -1301,7 +1335,7 @@ function confirmPlacement() {
     return;
   }
   G.phase = 'aim'; G.kitchen = false; G.ballInHand = false;
-  G.message = G.players[G.shooter].name + ': drag to aim · pull back on the cue stick to shoot';
+  G.message = G.players[G.shooter].name + ': pull back from cue ball or stick, swing to aim, release to shoot';
   updateHud(); sendPlace(true); netBroadcastState(true);
 }
 canvas.addEventListener('pointerup', endDrag);
@@ -1523,7 +1557,7 @@ function renderLobby() {
   $('#localActions').classList.toggle('hidden', online);
   $('#onlineActions').classList.toggle('hidden', !online);
   $('#namesNum').textContent = solo ? '3' : (online ? '3' : '4');
-  const n = solo ? 1 : online ? 4 : G.count;
+  const n = solo ? 1 : online ? 2 : G.count;
   const nl = $('#nameList');
   nl.innerHTML = '';
   for (let i = 0; i < n; i++) {
