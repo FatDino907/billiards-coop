@@ -190,3 +190,28 @@ h1 span{color:#f28c38}
   #bottomBar button{padding:3px 7px;font-size:11px}
   #msgLine{font-size:11px}
 }
+
+/* ---------- chicken picker ---------- */
+.prow .avpick{position:relative;width:52px;height:52px;padding:0;border:0;border-radius:50%;background:none;flex:none;cursor:pointer}
+.prow .avpick img{width:52px;height:52px;border-radius:50%;border:2px solid #c99a4e;background:#2a180a;object-fit:cover;display:block}
+.prow .avpick:disabled{cursor:default}
+.prow .avpick:disabled .pickbadge{display:none}
+.prow .avpick.locked{display:block;cursor:default}
+.pickbadge{position:absolute;right:-4px;bottom:-3px;width:20px;height:20px;border-radius:50%;background:#ffd98a;border:1.5px solid #5a3516;font-size:11px;line-height:17px;text-align:center}
+.pcol{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.pcol input{width:100%;min-width:0}
+.chkname{align-self:flex-start;background:rgba(255,217,138,.12);border:1px solid rgba(201,154,78,.6);color:#f6e7c8;border-radius:10px;padding:2px 8px;font:inherit;font-size:12.5px;cursor:pointer;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chkname b{color:#ffd98a}
+.chkname:disabled{opacity:.8;cursor:default}
+.chkname.static{cursor:default;border-color:transparent;background:none}
+.ainame{font-weight:bold;color:#ffd98a;padding:4px 2px}
+.picker-panel{width:min(420px,100%);max-height:94dvh}
+.picker-sub{margin:0;text-align:center;color:#f6e7c8;font-size:14px}
+.chicken-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 6px;overflow-y:auto;padding:4px 2px;-webkit-overflow-scrolling:touch}
+.chk{display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;padding:3px;color:#f6e7c8;font:inherit;font-size:12px;cursor:pointer;border-radius:12px;min-width:0}
+.chk img{width:100%;max-width:76px;aspect-ratio:1;border-radius:50%;border:3px solid #8a5a2b;object-fit:cover;background:#2a180a}
+.chk span{max-width:100%;text-align:center;line-height:1.1;font-size:11.5px;white-space:nowrap}
+.chk.on{background:rgba(255,217,138,.16)}
+.chk.on img{border-color:#ffd98a;box-shadow:0 0 0 3px rgba(255,217,138,.45)}
+.chk.on span{color:#ffd98a;font-weight:bold}
+#chickenPicker{z-index:30}

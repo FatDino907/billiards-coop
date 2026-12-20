@@ -35,15 +35,27 @@ const FELTS = {
   sage: { name: 'Sage Meadow', base: '#6f8a62', dark: '#46593c', light: '#8aa47a' },
   midnight: { name: 'Midnight Coop', base: '#1f2f55', dark: '#101a33', light: '#2e4272' }
 };
-const AVATARS = {
-  zaa: 'img/avatar_zaa.webp', cameron: 'img/avatar_cameron.webp', nando: 'img/avatar_nando.webp',
-  buff: 'img/avatar_buff.webp', laced: 'img/avatar_laced.webp', crested: 'img/avatar_crested.webp'
-};
-const AVATAR_KEYS = Object.keys(AVATARS);
-const DEFAULTS = [
-  { name: 'Elizabeth', avatar: 'zaa' }, { name: 'Cameron', avatar: 'cameron' },
-  { name: 'Buff', avatar: 'buff' }, { name: 'Laced', avatar: 'laced' }
+const CHICKENS = [
+  ['nando', 'Nando'], ['butterscotch', 'Butterscotch'], ['cedar', 'Cedar'], ['charlotte', 'Charlotte'], ['curly', 'Curly'],
+  ['daffodil', 'Daffodil'], ['delilah', 'Delilah'], ['dirty_beak', 'Dirty Beak'], ['edith', 'Edith'], ['eleanor', 'Eleanor'],
+  ['elsa', 'Elsa'], ['henrietta', 'Henrietta'], ['marceline', 'Marceline'], ['ms_frizzle', 'Ms. Frizzle'], ['penguin', 'Penguin'],
+  ['phoebe', 'Phoebe'], ['pip', 'Pip'], ['shortcake', 'Shortcake'], ['willow', 'Willow'], ['yoshi', 'Yoshi']
 ];
+const AVATARS = Object.fromEntries(CHICKENS.map(([k]) => [k, 'img/chickens/' + k + '.webp']));
+const CHICKEN_NAMES = Object.fromEntries(CHICKENS);
+const AVATAR_KEYS = CHICKENS.map(c => c[0]);
+const DEFAULTS = [
+  { name: 'Elizabeth', avatar: 'curly' }, { name: 'Cameron', avatar: 'nando' },
+  { name: 'Player 3', avatar: 'charlotte' }, { name: 'Player 4', avatar: 'yoshi' }
+];
+// old human / generic chicken portrait keys from earlier versions -> real chickens
+const OLD_AVATAR_MAP = { zaa: 'curly', cameron: 'nando', buff: 'butterscotch', laced: 'delilah', crested: 'phoebe' };
+function normAvatar(a, i) {
+  if (OLD_AVATAR_MAP[a]) a = OLD_AVATAR_MAP[a];
+  return AVATARS[a] ? a : DEFAULTS[(i || 0) % 4].avatar;
+}
+const avSrc = a => AVATARS[a] || AVATARS[normAvatar(a)];
+const chickenName = a => CHICKEN_NAMES[a] || CHICKEN_NAMES[normAvatar(a)];
 const groupOf = id => id === 0 ? 'cue' : id === 8 ? 'eight' : id < 8 ? 'solid' : 'stripe';
 
 /* ======================= persisted prefs ======================= */
@@ -340,7 +352,7 @@ function cueBall() { return G.balls[0]; }
 
 function buildPlayers(list, matchType) {
   G.matchType = matchType;
-  G.players = list.map((p, i) => ({ name: p.name, avatar: p.avatar, seat: p.seat, ai: !!p.ai, side: 0 }));
+  G.players = list.map((p, i) => ({ name: p.name, avatar: normAvatar(p.avatar, i), seat: p.seat, ai: !!p.ai, side: 0 }));
   if (matchType === 'coop') {
     G.players.forEach(p => p.side = 0);
     G.players.push({ name: 'Nando', avatar: 'nando', seat: -1, ai: true, side: 1 });
@@ -1171,7 +1183,6 @@ function draw() {
     ctx.restore();
   }
   ctx.restore();
-  drawSpectators(performance.now());
 }
 
 /* ======================= control rights ======================= */
@@ -1193,7 +1204,7 @@ function renderTeam(el, side) {
   const mem = sideMembers(side);
   const active = G.phase !== 'over' && G.players[G.shooter] && G.players[G.shooter].side === side;
   el.classList.toggle('active', active);
-  const portraits = mem.map(i => { const p = G.players[i]; const shooter = i === G.shooter && G.phase !== 'over'; return '<div class="pf' + (shooter ? ' shooter' : (active ? '' : ' dim')) + '"><img src="' + AVATARS[p.avatar] + '" alt="' + esc(p.name) + '"></div>'; }).join('');
+  const portraits = mem.map(i => { const p = G.players[i]; const shooter = i === G.shooter && G.phase !== 'over'; return '<div class="pf' + (shooter ? ' shooter' : (active ? '' : ' dim')) + '" title="' + esc(p.name) + ' · ' + esc(chickenName(p.avatar)) + '"><img src="' + avSrc(p.avatar) + '" alt="' + esc(p.name) + ' as ' + esc(chickenName(p.avatar)) + '"></div>'; }).join('');
   const grp = G.groups[side];
   let rack = '', label = '';
   if (grp) {
@@ -1425,7 +1436,7 @@ function netBroadcastState(full) {
 }
 function applySnap(d) {
   if (G.screen !== 'game') { G.screen = 'game'; $('#lobby').classList.add('hidden'); $('#game').classList.remove('hidden'); resize(); }
-  G.players = d.pl; G.matchType = d.mt;
+  G.players = (d.pl || []).map((p, i) => Object.assign({}, p, { avatar: normAvatar(p.avatar, i) })); G.matchType = d.mt;
   if (G.balls.length !== d.b.length) rack();
   d.b.forEach((a, i) => { const b = G.balls[i]; const wasP = b.pocketed; b.x = a[0]; b.y = a[1]; b.pocketed = !!a[2]; if (b.pocketed && !wasP) { b.sink = 1; b.px = a[3]; b.py = a[4]; featherBurst(a[3], a[4]); Snd.pocket(); } if (!b.pocketed) b.sink = 0; });
   const prevPhase = G.phase;
@@ -1464,7 +1475,7 @@ function renderRoomLobby() {
   const isHost = Net.role === 'host';
   const players = isHost ? lobby.players : lobby.players;
   $('#rosterCount').textContent = '(' + players.length + '/4)';
-  $('#roster').innerHTML = players.map((p, i) => '<div class="prow ' + (lobby.type === 'versus' ? (players.length === 2 ? (i === 0 ? 'teamA' : 'teamB') : (i % 2 === 0 ? 'teamA' : 'teamB')) : 'teamA') + '"><img src="' + AVATARS[p.avatar] + '" alt=""><input data-seat="' + p.seat + '" maxlength="12" value="' + esc(p.name) + '"' + ((isHost || p.seat === Net.seat) ? '' : ' disabled') + '><button class="btn small-btn avbtn" data-seat="' + p.seat + '"' + ((isHost || p.seat === Net.seat) ? '' : ' disabled') + '>🎭</button><span class="tag">' + (p.seat === 0 ? 'HOST' : 'P' + (p.seat + 1)) + (p.seat === Net.seat ? ' · you' : '') + '</span></div>').join('')
+  $('#roster').innerHTML = players.map((p, i) => '<div class="prow ' + (lobby.type === 'versus' ? (players.length === 2 ? (i === 0 ? 'teamA' : 'teamB') : (i % 2 === 0 ? 'teamA' : 'teamB')) : 'teamA') + '"><button class="avpick" type="button" data-seat="' + p.seat + '"' + ((isHost || p.seat === Net.seat) ? '' : ' disabled') + ' aria-label="Pick chicken"><img src="' + avSrc(p.avatar) + '" alt=""><span class="pickbadge">🐔</span></button><div class="pcol"><input data-seat="' + p.seat + '" maxlength="12" value="' + esc(p.name) + '"' + ((isHost || p.seat === Net.seat) ? '' : ' disabled') + '><button class="chkname avbtn" type="button" data-seat="' + p.seat + '"' + ((isHost || p.seat === Net.seat) ? '' : ' disabled') + '>Playing as <b>' + esc(chickenName(p.avatar)) + '</b> · pick chicken</button></div><span class="tag">' + (p.seat === 0 ? 'HOST' : 'P' + (p.seat + 1)) + (p.seat === Net.seat ? ' · you' : '') + '</span></div>').join('')
     + (players.length < 4 ? '<div class="prow empty"><span class="tag">Waiting for player… (share code ' + esc(Net.code || '') + ')</span></div>' : '');
   bindRosterInputs();
   const rs = $('#roomSettings');
@@ -1486,10 +1497,9 @@ function bindRosterInputs() {
       setRosterName(seat, name, null);
     };
   });
-  $$('#roster .avbtn').forEach(btn => btn.onclick = () => {
+  $$('#roster .avbtn, #roster .avpick').forEach(btn => btn.onclick = () => {
     const seat = +btn.dataset.seat; const p = lobby.players.find(q => q.seat === seat); if (!p) return;
-    const next = AVATAR_KEYS[(AVATAR_KEYS.indexOf(p.avatar) + 1) % AVATAR_KEYS.length];
-    setRosterName(seat, null, next);
+    openChickenPicker(seat, p.name, p.avatar, key => { setRosterName(seat, null, key); if (seat === Net.seat) { prefs.myAvatar = key; const me = lobby.players.find(q => q.seat === seat); savePrefs(); } });
   });
 }
 function setRosterName(seat, name, avatar) {
@@ -1513,12 +1523,12 @@ Net.on('leave', ({ seat }) => {
   if (G.screen === 'game') { toast('A player left the room.'); $('#netDot').textContent = '● player left'; $('#netDot').classList.add('bad'); }
   else renderRoomLobby();
 });
-Net.on('welcome', d => { Net.seat = d.seat; Net.sendToHost({ t: 'hello' }); });
+Net.on('welcome', d => { Net.seat = d.seat; Net.sendToHost({ t: 'hello', name: prefs.myName || lobbyNames[0], avatar: prefs.myAvatar || lobbyAvatars[0] }); });
 Net.on('message', ({ from, data }) => {
   if (!data || !data.t) return;
   if (Net.role === 'host') {
-    if (data.t === 'hello') { if (!lobby.players.some(p => p.seat === from) && lobby.players.length < 4) { const dflt = DEFAULTS[from] || DEFAULTS[0]; lobby.players.push({ seat: from, name: dflt.name, avatar: dflt.avatar }); } lobby.players.sort((a, b) => a.seat - b.seat); Net.broadcast(lobbyPacket()); renderRoomLobby(); }
-    else if (data.t === 'profile') { const p = lobby.players.find(q => q.seat === from); if (p) { if (data.name) p.name = String(data.name).slice(0, 12); if (data.avatar && AVATARS[data.avatar]) p.avatar = data.avatar; } Net.broadcast(lobbyPacket()); renderRoomLobby(); }
+    if (data.t === 'hello') { if (!lobby.players.some(p => p.seat === from) && lobby.players.length < 4) { const dflt = DEFAULTS[from] || DEFAULTS[0]; const gn = data.name ? String(data.name).trim().slice(0, 12) : ''; lobby.players.push({ seat: from, name: gn || dflt.name, avatar: data.avatar && AVATARS[normAvatar(data.avatar)] ? normAvatar(data.avatar) : dflt.avatar }); } lobby.players.sort((a, b) => a.seat - b.seat); Net.broadcast(lobbyPacket()); renderRoomLobby(); }
+    else if (data.t === 'profile') { const p = lobby.players.find(q => q.seat === from); if (p) { if (data.name) p.name = String(data.name).slice(0, 12); if (data.avatar) p.avatar = normAvatar(data.avatar, p.seat); } Net.broadcast(lobbyPacket()); renderRoomLobby(); }
     else if (data.t === 'aim') { const s = G.players[G.shooter]; if (s && s.seat === from) { G.aim = data.a; G.power = data.p; Net.broadcast({ t: 'aimv', a: data.a, p: data.p }); } }
     else if (data.t === 'shot') { const s = G.players[G.shooter]; if (s && s.seat === from && G.phase === 'aim') { strike(data.a, data.p); netBroadcastState(true); } }
     else if (data.t === 'place') { const s = G.players[G.shooter]; if (s && s.seat === from && (G.phase === 'place')) { const cb = cueBall(); cb.x = data.x; cb.y = data.y; if (data.done && validCuePos(cb.x, cb.y)) { G.phase = 'aim'; G.message = s.name + ': aim and shoot'; } netBroadcastState(true); } }
@@ -1536,14 +1546,27 @@ Net.on('message', ({ from, data }) => {
 function seatName(seat) { const p = (G.players.find(q => q.seat === seat)) || lobby.players.find(q => q.seat === seat); return p ? p.name : 'A player'; }
 function showEmote(seat, text) { toast(seatName(seat) + ': ' + text); Snd.cluck(); }
 
-/* ======================= lobby UI ======================= */
-const lobbyNames = prefs.names.slice(), lobbyAvatars = prefs.avatars.slice();
-if (lobbyNames[0] === 'Zaa') { lobbyNames[0] = 'Elizabeth'; prefs.names = lobbyNames.slice(); savePrefs(); }
-if (!prefs.avatarFix1) {
-  if (/^elizabeth$/i.test(lobbyNames[0]) && lobbyAvatars[0] === 'cameron') lobbyAvatars[0] = 'zaa';
-  if (/^cameron$/i.test(lobbyNames[1]) && lobbyAvatars[1] === 'zaa') lobbyAvatars[1] = 'cameron';
-  prefs.avatars = lobbyAvatars.slice(); prefs.avatarFix1 = true; savePrefs();
+
+/* ======================= choose your chicken ======================= */
+let pickerCb = null;
+function openChickenPicker(who, playerName, current, cb) {
+  pickerCb = cb;
+  const cur = normAvatar(current, who);
+  $('#pickerSub').textContent = (playerName || 'Player') + ' · currently playing as ' + chickenName(cur);
+  $('#chickenGrid').innerHTML = CHICKENS.map(([k, n]) => '<button type="button" class="chk' + (k === cur ? ' on' : '') + '" data-key="' + k + '" aria-pressed="' + (k === cur) + '"><img src="' + AVATARS[k] + '" alt="' + esc(n) + '"><span>' + esc(n) + '</span></button>').join('');
+  $$('#chickenGrid .chk').forEach(b => b.onclick = () => { const k = b.dataset.key; const f = pickerCb; closeChickenPicker(); if (f) f(k); });
+  $('#chickenPicker').classList.remove('hidden');
 }
+function closeChickenPicker() { $('#chickenPicker').classList.add('hidden'); pickerCb = null; }
+$('#btnPickerClose').onclick = closeChickenPicker;
+$('#chickenPicker').addEventListener('click', e => { if (e.target.id === 'chickenPicker') closeChickenPicker(); });
+
+/* ======================= lobby UI ======================= */
+const lobbyNames = (Array.isArray(prefs.names) ? prefs.names.slice() : []).concat(DEFAULTS.map(d => d.name)).slice(0, 4);
+const lobbyAvatars = (Array.isArray(prefs.avatars) ? prefs.avatars.slice() : []).concat(DEFAULTS.map(d => d.avatar)).slice(0, 4);
+if (lobbyNames[0] === 'Zaa') { lobbyNames[0] = 'Elizabeth'; prefs.names = lobbyNames.slice(); savePrefs(); }
+for (let i = 0; i < 4; i++) lobbyAvatars[i] = normAvatar(lobbyAvatars[i], i);
+prefs.avatars = lobbyAvatars.slice(); prefs.names = lobbyNames.slice(); savePrefs();
 function renderLobby() {
   $$('#whereSeg button').forEach(b => b.classList.toggle('on', b.dataset.where === G.where));
   $$('#typeSeg button').forEach(b => b.classList.toggle('on', b.dataset.type === G.type));
@@ -1562,9 +1585,16 @@ function renderLobby() {
   nl.innerHTML = '';
   for (let i = 0; i < n; i++) {
     const row = document.createElement('div'); row.className = 'prow';
-    row.innerHTML = '<img src="' + AVATARS[lobbyAvatars[i]] + '" alt=""><input maxlength="12" value="' + esc(lobbyNames[i]) + '" aria-label="Player ' + (i + 1) + ' name"><button class="btn small-btn avbtn" title="Change portrait">🎭</button><span class="tag">P' + (i + 1) + '</span>';
+    row.innerHTML = '<button class="avpick" type="button" aria-label="Pick chicken for Player ' + (i + 1) + '"><img src="' + avSrc(lobbyAvatars[i]) + '" alt=""><span class="pickbadge">🐔</span></button><div class="pcol"><input maxlength="12" value="' + esc(lobbyNames[i]) + '" aria-label="Player ' + (i + 1) + ' name"><button class="chkname" type="button">Playing as <b>' + esc(chickenName(lobbyAvatars[i])) + '</b> · pick chicken</button></div><span class="tag">P' + (i + 1) + '</span>';
+    row.querySelector('.avpick').onclick = () => openChickenPicker(i, lobbyNames[i], lobbyAvatars[i], key => { lobbyAvatars[i] = key; prefs.avatars = lobbyAvatars.slice(); savePrefs(); renderLobby(); });
+    row.querySelector('.chkname').onclick = row.querySelector('.avpick').onclick;
     const inp = row.querySelector('input'); inp.onchange = () => { lobbyNames[i] = inp.value.trim().slice(0, 12) || DEFAULTS[i].name; prefs.names = lobbyNames.slice(); savePrefs(); renderPreview(); };
-    row.querySelector('.avbtn').onclick = () => { lobbyAvatars[i] = AVATAR_KEYS[(AVATAR_KEYS.indexOf(lobbyAvatars[i]) + 1) % AVATAR_KEYS.length]; prefs.avatars = lobbyAvatars.slice(); savePrefs(); renderLobby(); };
+    
+    nl.appendChild(row);
+  }
+  if (solo) {
+    const row = document.createElement('div'); row.className = 'prow ai';
+    row.innerHTML = '<span class="avpick locked"><img src="' + AVATARS.nando + '" alt="Nando"></span><div class="pcol"><span class="ainame">Nando (Rooster AI)</span><span class="chkname static">Playing as <b>Nando</b></span></div><span class="tag">AI</span>';
     nl.appendChild(row);
   }
   if (online) $('#namesBlock .step').innerHTML = '<span class="num">3</span> Default names <small class="hint">(edit in the room too)</small>';
