@@ -215,3 +215,30 @@ h1 span{color:#f28c38}
 .chk.on img{border-color:#ffd98a;box-shadow:0 0 0 3px rgba(255,217,138,.45)}
 .chk.on span{color:#ffd98a;font-weight:bold}
 #chickenPicker{z-index:30}
+
+/* ---- free-for-all colored balls HUD ---- */
+#hud.color-mode{flex-direction:column;gap:2px;padding:3px 4px}
+#hud.color-mode .hud-mid{flex-direction:row;gap:8px;max-width:none;min-width:0;width:100%}
+#hud.color-mode #winsLabel{margin-top:0}
+#colorCards{display:grid;gap:4px;width:100%}
+#colorCards.hidden{display:none}
+#colorCards.n2{grid-template-columns:repeat(2,1fr)}
+#colorCards.n3{grid-template-columns:repeat(3,1fr)}
+#colorCards.n4{grid-template-columns:repeat(4,1fr)}
+.pcard{--pc:transparent;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0;padding:3px 2px;border-radius:10px;background:rgba(0,0,0,.28);border:2px solid rgba(255,255,255,.08);text-align:center}
+.pcard.active{border-color:#ffd36a;box-shadow:0 0 12px rgba(255,200,90,.55),inset 0 0 8px rgba(255,200,90,.15)}
+.pcard.out{opacity:.5;filter:grayscale(.8)}
+.pcard.winner{border-color:#ffe08a}
+.pcard .pf{width:30px;height:30px}
+#colorCards.n2 .pcard{flex-direction:row;flex-wrap:wrap;justify-content:center;gap:2px 6px;padding:3px 6px}
+#colorCards.n2 .pcard .pf{width:34px;height:34px}
+.pname{font-weight:bold;font-size:11px;color:#ffe2a6;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15}
+.pname small{font-weight:normal;color:#f3d3a0}
+.pwins{display:inline-block;min-width:14px;padding:0 3px;border-radius:7px;background:rgba(255,220,140,.18);color:#fff1c9;font-size:10px}
+.cdots{display:flex;gap:2px;justify-content:center;flex-wrap:wrap;min-height:8px}
+.cdots .mini{width:8px;height:8px}
+.clabel{font-size:9px;color:#d9b98a;letter-spacing:.3px;line-height:1.1;white-space:nowrap}
+.clabel.has{color:var(--pc);filter:brightness(1.35);font-weight:bold}
+.end-avatar{width:110px;height:110px;border-radius:50%;object-fit:cover;border:4px solid #e8c27a;box-shadow:0 0 18px rgba(255,210,100,.5)}
+.end-avatar.hidden{display:none}
+@media (max-height:500px){.pcard .pf{width:24px;height:24px}}

@@ -57,6 +57,10 @@ function normAvatar(a, i) {
 const avSrc = a => AVATARS[a] || AVATARS[normAvatar(a)];
 const chickenName = a => CHICKEN_NAMES[a] || CHICKEN_NAMES[normAvatar(a)];
 const groupOf = id => id === 0 ? 'cue' : id === 8 ? 'eight' : id < 8 ? 'solid' : 'stripe';
+// free-for-all colored balls (multiplayer)
+const COLOR_HEX = { red: '#e03131', gold: '#f2b705', blue: '#1e88e5', purple: '#9c42e0' };
+const COLOR_LABEL = { red: 'RED', gold: 'GOLD', blue: 'BLUE', purple: 'PURPLE' };
+const colorsFor = n => n <= 2 ? ['red', 'gold'] : n === 3 ? ['red', 'gold', 'blue'] : ['red', 'gold', 'blue', 'purple'];
 
 /* ======================= persisted prefs ======================= */
 const prefs = Object.assign({ felt: 'emerald', speckle: false, mute: false, names: DEFAULTS.map(d => d.name), avatars: DEFAULTS.map(d => d.avatar), where: 'local', type: 'versus', count: 2, ai: 'chill' },
@@ -327,7 +331,8 @@ const G = {
   particles: [],
   remoteAim: null,
   aiTimer: 0, aiPlan: null,
-  rackNo: 0
+  rackNo: 0,
+  colorMode: false, breaker: 0
 };
 const isAuthority = () => !(G.where === 'online' && Net.role === 'guest');
 
@@ -339,7 +344,31 @@ function teamName(side) {
   return m.length > 1 ? 'Team ' + m.join(' & ') : m[0];
 }
 
-function newBall(id, x, y) { return { id, x, y, vx: 0, vy: 0, pocketed: false, sink: 0, px: x, py: y, rot: Math.random() * 6 }; }
+function newBall(id, x, y, colorGroup) { return { id, x, y, vx: 0, vy: 0, pocketed: false, sink: 0, px: x, py: y, rot: Math.random() * 6, colorGroup: colorGroup || groupOf(id) }; }
+function rackColors() {
+  const n = G.players.length, cols = colorsFor(n);
+  const balls = [newBall(0, HEAD_X, W / 2, 'cue')];
+  const dx = R * 2 * Math.sqrt(3) / 2 + 0.3, dy = R * 2 + 0.3;
+  let layout, rows;
+  if (n <= 2) {
+    rows = [1, 2, 3, 4, 5];
+    layout = [['red'], ['gold', 'red'], ['gold', 'eight', 'red'], ['red', 'gold', 'red', 'gold'], ['gold', 'red', 'gold', 'red', 'gold']];
+  } else if (n === 3) {
+    rows = [1, 2, 3, 4, 3];
+    layout = [['red'], ['gold', 'blue'], ['blue', 'eight', 'gold'], ['red', 'gold', 'blue', 'red'], ['gold', 'blue', 'red']];
+  } else {
+    rows = [1, 2, 3, 4, 3];
+    layout = [['red'], ['gold', 'blue'], ['purple', 'eight', 'red'], ['gold', 'blue', 'purple', 'gold'], ['blue', 'purple', 'red']];
+  }
+  let nextId = 1;
+  layout.forEach((row, i) => row.forEach((cg, j) => {
+    let id;
+    if (cg === 'eight') id = 8;
+    else { if (nextId === 8) nextId++; id = nextId++; }
+    balls.push(newBall(id, FOOT_X + i * dx, W / 2 + (j - (row.length - 1) / 2) * dy, cg));
+  }));
+  G.balls = balls;
+}
 function rack() {
   const balls = [newBall(0, HEAD_X, W / 2)];
   const ids = [[1], [9, 2], [3, 8, 10], [11, 7, 12, 5], [6, 13, 14, 4, 15]];
@@ -352,8 +381,10 @@ function cueBall() { return G.balls[0]; }
 
 function buildPlayers(list, matchType) {
   G.matchType = matchType;
-  G.players = list.map((p, i) => ({ name: p.name, avatar: normAvatar(p.avatar, i), seat: p.seat, ai: !!p.ai, side: 0 }));
-  if (matchType === 'coop') {
+  G.players = list.map((p, i) => ({ name: p.name, avatar: normAvatar(p.avatar, i), seat: p.seat, ai: !!p.ai, side: 0, color: null, wins: 0, eliminated: false }));
+  if (G.colorMode) {
+    G.players.forEach((p, i) => { p.side = i; });
+  } else if (matchType === 'coop') {
     G.players.forEach(p => p.side = 0);
     G.players.push({ name: 'Nando', avatar: 'nando', seat: -1, ai: true, side: 1 });
   } else {
@@ -364,8 +395,9 @@ function buildPlayers(list, matchType) {
 }
 
 function startMatch(list, matchType, keepWins) {
+  G.colorMode = matchType !== 'solo' && G.where !== 'solo';
   buildPlayers(list, matchType);
-  if (!keepWins) G.wins = [0, 0];
+  if (!keepWins) { G.wins = [0, 0]; G.players.forEach(p => p.wins = 0); }
   newRack(0);
   G.screen = 'game';
   $('#lobby').classList.add('hidden'); $('#game').classList.remove('hidden');
@@ -375,12 +407,19 @@ function startMatch(list, matchType, keepWins) {
   netBroadcastState(true);
 }
 function newRack(breakerSide) {
-  rack();
   G.phase = 'place'; G.isBreak = true; G.open = true; G.groups = [null, null];
   G.winner = null; G.ballInHand = true; G.kitchen = true; G.power = 0; G.rackNo++;
   G.nextPtr = [0, 0];
-  const mem = sideMembers(breakerSide);
-  G.shooter = mem[0];
+  if (G.colorMode) {
+    G.players.forEach(p => { p.color = null; p.eliminated = false; });
+    rackColors();
+    G.breaker = ((breakerSide % G.players.length) + G.players.length) % G.players.length;
+    G.shooter = G.breaker;
+  } else {
+    rack();
+    const mem = sideMembers(breakerSide);
+    G.shooter = mem[0];
+  }
   G.message = G.players[G.shooter].name + ': drag the cue ball to place it, then tap Ready';
   G.aiTimer = 0; G.aiPlan = null;
 }
@@ -495,7 +534,145 @@ function remaining(side) {
   if (!grp) return [];
   return G.balls.filter(b => !b.pocketed && groupOf(b.id) === grp);
 }
+
+/* ---------- free-for-all colored balls rules (multiplayer) ---------- */
+const ballById = id => G.balls.find(b => b.id === id);
+const isColorGroup = cg => !!COLOR_HEX[cg];
+function colorsInPlay() { return colorsFor(G.players.length); }
+function claimedColors() { return new Set(G.players.filter(p => p.color).map(p => p.color)); }
+function colorRemaining(color, includeIds) {
+  if (!color) return [];
+  return G.balls.filter(b => b.colorGroup === color && (!b.pocketed || (includeIds && includeIds.includes(b.id))));
+}
+function activePlayers() { return G.players.map((p, i) => i).filter(i => !G.players[i].eliminated); }
+function nextActive(from) {
+  const n = G.players.length;
+  for (let k = 1; k <= n; k++) { const i = (from + k) % n; if (!G.players[i].eliminated) return i; }
+  return from;
+}
+function autoAssignLastColor() {
+  const claimed = claimedColors();
+  const unclaimed = colorsInPlay().filter(c => !claimed.has(c));
+  const unassigned = activePlayers().filter(i => !G.players[i].color);
+  if (unassigned.length === 1 && unclaimed.length === 1) {
+    G.players[unassigned[0]].color = unclaimed[0];
+    return G.players[unassigned[0]].name + ' gets ' + COLOR_LABEL[unclaimed[0]] + '!';
+  }
+  return null;
+}
+function evaluateColorShot() {
+  const si = G.shooter, shooter = G.players[si];
+  const pocketed = events.pocketed.slice();
+  const objPocketed = pocketed.filter(id => id !== 0);
+  const cueIn = pocketed.includes(0) || cueBall().pocketed;
+  const eightIn = pocketed.includes(8);
+  const wasBreak = G.isBreak;
+  let foul = false, foulReason = '';
+  const colorBefore = shooter.color;
+  const onEightBefore = !!colorBefore && colorRemaining(colorBefore, objPocketed).length === 0;
+
+  if (events.first === null) { foul = true; foulReason = 'No ball hit'; }
+  if (cueIn) { foul = true; foulReason = 'Chicken scratch'; }
+  if (wasBreak) {
+    if (!foul && objPocketed.filter(i => i !== 8).length === 0 && events.railBalls.size < 4) { foul = true; foulReason = 'Weak break'; }
+  } else if (events.first !== null) {
+    const fb = ballById(events.first), fg = fb ? fb.colorGroup : null;
+    if (!colorBefore) {
+      const claimed = claimedColors();
+      const unclaimedLeft = colorsInPlay().some(c => !claimed.has(c));
+      if (fg === 'eight') { foul = true; foulReason = 'Hit the 8 first'; }
+      else if (unclaimedLeft && claimed.has(fg)) { foul = true; foulReason = "Hit another player's color first"; }
+    } else if (onEightBefore) { if (events.first !== 8) { foul = true; foulReason = 'Must hit the 8 first'; } }
+    else if (fg !== colorBefore) { foul = true; foulReason = 'Wrong ball first'; }
+  }
+
+  if (wasBreak && eightIn) respot(8);
+  let outcome = null; // 'win' | 'early8'
+  if (!wasBreak && eightIn) outcome = (onEightBefore && !foul && !cueIn) ? 'win' : 'early8';
+  if (!wasBreak && cueIn && onEightBefore && eightIn) outcome = 'early8';
+
+  // claiming colors (after the break, legal pocket of an unclaimed color by a player without a color)
+  const notes = [];
+  let claimedNow = false;
+  if (!wasBreak && !foul && outcome !== 'early8' && !shooter.color) {
+    const claimed = claimedColors();
+    for (const id of objPocketed) {
+      const b = ballById(id); if (!b || !isColorGroup(b.colorGroup)) continue;
+      if (!claimed.has(b.colorGroup)) { shooter.color = b.colorGroup; claimedNow = true; notes.push(shooter.name + ' claimed ' + COLOR_LABEL[b.colorGroup] + '!'); break; }
+    }
+  }
+  if (outcome !== 'win') { const auto = autoAssignLastColor(); if (auto) notes.push(auto); }
+  G.isBreak = false;
+
+  let kept = false;
+  if (!foul && !outcome) {
+    if (wasBreak) kept = objPocketed.some(id => id !== 8);
+    else if (claimedNow) kept = true;
+    else if (shooter.color) kept = objPocketed.some(id => { const b = ballById(id); return b && b.colorGroup === shooter.color; });
+  }
+
+  const nObj = objPocketed.filter(i => !(wasBreak && i === 8)).length;
+  if (nObj >= 2) { banner('COMBO x' + nObj + '!'); react('Cluck yeah! 🐔'); Snd.cluck(); }
+  else if (nObj === 1 && !outcome) { react(['Nice shot! 🎯', 'Egg-cellent!', 'Cluck yeah! 🐔'][Math.floor(Math.random() * 3)]); if (Math.random() < 0.5) Snd.cluck(); }
+
+  if (outcome === 'win') { endGamePlayer(si, ''); return; }
+  if (outcome === 'early8') {
+    const why = cueIn ? 'Chicken scratch on the 8-ball!' : (eightIn ? 'Pocketed the 8-ball too early!' : 'Lost on the 8-ball');
+    if (G.players.length <= 2) {
+      const other = nextActive(si);
+      endGamePlayer(other === si ? si : other, shooter.name + ': ' + why);
+      return;
+    }
+    shooter.eliminated = true;
+    toast(shooter.name + ' is out (' + (cueIn && eightIn ? 'scratch on the 8-ball' : cueIn ? 'scratch on the 8-ball' : 'early 8-ball') + ')!');
+    if (eightIn) respot(8);
+    if (cueIn) { const cb = cueBall(); cb.pocketed = false; cb.sink = 0; cb.vx = 0; cb.vy = 0; placeCueDefault(); }
+    const auto = autoAssignLastColor(); if (auto) notes.push(auto);
+    const act = activePlayers();
+    if (act.length <= 1) { endGamePlayer(act.length ? act[0] : si, shooter.name + ' is out — ' + why); return; }
+    G.shooter = nextActive(si);
+    if (foul) {
+      G.ballInHand = true; G.kitchen = false; G.phase = 'place';
+      Snd.bawk(); banner(cueIn ? 'CHICKEN SCRATCH!' : 'FOWL BALL!');
+      G.message = foulReason + '! ' + G.players[G.shooter].name + ': ball in hand — drag the cue ball, then tap Ready';
+    } else {
+      G.ballInHand = false; G.phase = 'aim';
+      G.message = shooter.name + ' is out! ' + G.players[G.shooter].name + "'s turn";
+    }
+    if (notes.length) setTimeout(() => toast(notes.join(' · ')), 100);
+    G.power = 0; updateHud(); netBroadcastState(true);
+    return;
+  }
+
+  if (cueIn) { const cb = cueBall(); cb.pocketed = false; cb.sink = 0; cb.vx = 0; cb.vy = 0; placeCueDefault(); }
+  G.shooter = kept ? si : nextActive(si);
+  if (foul) {
+    G.ballInHand = true; G.kitchen = false; G.phase = 'place';
+    Snd.bawk(); banner(cueIn ? 'CHICKEN SCRATCH!' : 'FOWL BALL!'); react(cueIn ? 'Chicken scratch! 🐔' : 'Bawk! Foul!'); flockReact('foul');
+    G.message = foulReason + '! ' + G.players[G.shooter].name + ': ball in hand — drag the cue ball, then tap Ready';
+  } else {
+    G.ballInHand = false; G.phase = 'aim';
+    G.message = kept ? G.players[G.shooter].name + ' keeps the table!' : G.players[G.shooter].name + "'s turn";
+  }
+  if (notes.length) toast(notes.join(' · '));
+  G.power = 0;
+  updateHud();
+  netBroadcastState(true);
+}
+function endGamePlayer(idx, why) {
+  G.phase = 'over'; G.winner = idx;
+  const w = G.players[idx]; w.wins = (w.wins || 0) + 1;
+  $('#endTitle').textContent = '🏆 ' + w.name + ' wins!';
+  const ea = $('#endAvatar'); if (ea) { ea.src = avSrc(w.avatar); ea.alt = w.name + ' as ' + chickenName(w.avatar); ea.classList.remove('hidden'); }
+  $('#endSub').textContent = (why ? why + ' ' : '') + 'Playing as ' + chickenName(w.avatar) + (w.color ? ' · ' + COLOR_LABEL[w.color] + ' balls' : '') + ' — Wins: ' + G.players.map(p => p.name + ' ' + (p.wins || 0)).join(' · ');
+  $('#endOverlay').classList.remove('hidden');
+  Snd.crow(); flockReact('win'); banner('WINNER!'); featherBurst(L / 2, W / 2, 40);
+  $('#btnRematch2').textContent = (G.where === 'online' && Net.role === 'guest') ? '🔄 Ask for Rematch' : '🔄 Rematch';
+  updateHud();
+  netBroadcastState(true);
+}
 function evaluateShot() {
+  if (G.colorMode) return evaluateColorShot();
   const shooter = G.players[G.shooter], side = shooter.side, other = 1 - side;
   const pocketed = events.pocketed.slice();
   const objPocketed = pocketed.filter(id => id !== 0);
@@ -600,6 +777,7 @@ function validCuePos(x, y) {
   return !overlaps(x, y, 0);
 }
 function endGame(winSide, why) {
+  const ea = $('#endAvatar'); if (ea) ea.classList.add('hidden');
   G.phase = 'over'; G.winner = winSide; G.wins[winSide]++;
   const humans = sideMembers(winSide).some(i => !G.players[i].ai);
   const title = teamName(winSide) + ' wins!';
@@ -620,7 +798,8 @@ function rematch() {
   const loserSide = G.winner === null ? 0 : 1 - G.winner;
   // alternate breaker
   $('#endOverlay').classList.add('hidden');
-  newRack(G.winner === null ? 0 : loserSide);
+  if (G.colorMode) newRack(((G.breaker || 0) + 1) % G.players.length);
+  else newRack(G.winner === null ? 0 : loserSide);
   updateHud(); netBroadcastState(true);
 }
 
@@ -1015,8 +1194,9 @@ function drawBall(b) {
   }
   ctx.translate(x, y); ctx.scale(sc, sc);
   const id = b.id;
-  const base = id === 0 ? '#f7f1e3' : BALL_COLORS[id];
-  const stripe = id > 8;
+  const colored = G.colorMode && COLOR_HEX[b.colorGroup];
+  const base = id === 0 ? '#f7f1e3' : colored ? colored : (G.colorMode && id === 8) ? '#16161c' : BALL_COLORS[id];
+  const stripe = !G.colorMode && id > 8;
   ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.clip();
   // base sphere shading
   const g = ctx.createRadialGradient(-R * 0.35, -R * 0.4, R * 0.1, 0, 0, R * 1.15);
@@ -1200,6 +1380,33 @@ function miniBall(id, gone) {
   const bg = stripe ? 'linear-gradient(180deg,#f6f0e2 0 25%, ' + c + ' 25% 75%, #f6f0e2 75%)' : 'radial-gradient(circle at 35% 30%, ' + lighten(c, 0.5) + ', ' + c + ' 60%, ' + darken(c, 0.4) + ')';
   return '<i class="mini' + (gone ? ' gone' : '') + '" style="background:' + bg + '"></i>';
 }
+function colorDot(color, gone) {
+  const c = COLOR_HEX[color] || '#888';
+  return '<i class="mini' + (gone ? ' gone' : '') + '" style="background:radial-gradient(circle at 35% 30%, ' + lighten(c, 0.5) + ', ' + c + ' 60%, ' + darken(c, 0.4) + ')"></i>';
+}
+function renderColorHud() {
+  const el = $('#colorCards'), n = G.players.length;
+  el.className = 'n' + n;
+  el.innerHTML = G.players.map((p, i) => {
+    const active = G.phase !== 'over' && i === G.shooter;
+    let dots = '', label = '';
+    if (p.eliminated) { label = 'Out'; }
+    else if (!p.color) { label = G.isBreak ? 'Break' : 'Open'; }
+    else {
+      const all = G.balls.filter(b => b.colorGroup === p.color);
+      const left = all.filter(b => !b.pocketed).length;
+      dots = all.map(b => colorDot(p.color, b.pocketed)).join('');
+      if (left === 0) { dots += miniBall(8, false); label = 'On 8-ball'; }
+      else label = COLOR_LABEL[p.color][0] + COLOR_LABEL[p.color].slice(1).toLowerCase() + ' · ' + left;
+    }
+    const you = G.where === 'online' && p.seat === Net.seat ? ' <small>(you)</small>' : '';
+    const win = G.phase === 'over' && G.winner === i ? ' winner' : '';
+    return '<div class="pcard' + (active ? ' active' : '') + (p.eliminated ? ' out' : '') + win + '" style="' + (p.color ? '--pc:' + COLOR_HEX[p.color] : '') + '">'
+      + '<div class="pf' + (active ? ' shooter' : '') + '"><img src="' + avSrc(p.avatar) + '" alt="' + esc(p.name) + ' as ' + esc(chickenName(p.avatar)) + '"></div>'
+      + '<div class="pname">' + esc(p.name) + you + ' <span class="pwins">' + (p.wins || 0) + '</span></div>'
+      + '<div class="cdots">' + dots + '</div><div class="clabel' + (p.color ? ' has' : '') + '">' + (G.phase === 'over' && G.winner === i ? 'Winner!' : label) + '</div></div>';
+  }).join('');
+}
 function renderTeam(el, side) {
   const mem = sideMembers(side);
   const active = G.phase !== 'over' && G.players[G.shooter] && G.players[G.shooter].side === side;
@@ -1225,7 +1432,11 @@ function renderTeam(el, side) {
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function updateHud() {
   if (!G.players.length) return;
-  renderTeam($('#teamA'), 0); renderTeam($('#teamB'), 1);
+  const hud = $('#hud');
+  hud.classList.toggle('color-mode', !!G.colorMode);
+  $('#colorCards').classList.toggle('hidden', !G.colorMode);
+  $('#teamA').classList.toggle('hidden', !!G.colorMode); $('#teamB').classList.toggle('hidden', !!G.colorMode);
+  if (G.colorMode) renderColorHud(); else { renderTeam($('#teamA'), 0); renderTeam($('#teamB'), 1); }
   const s = G.players[G.shooter];
   let tl = '';
   if (G.phase === 'over') tl = 'Game over';
@@ -1234,7 +1445,7 @@ function updateHud() {
   else if (G.phase === 'moving') tl = 'Rolling…';
   else tl = s ? s.name + ' to shoot' : '';
   $('#turnLabel').textContent = tl;
-  $('#winsLabel').textContent = G.wins[0] + ' – ' + G.wins[1];
+  $('#winsLabel').textContent = G.colorMode ? (G.phase === 'over' ? 'Free-for-all' : s && s.color ? COLOR_LABEL[s.color][0] + COLOR_LABEL[s.color].slice(1).toLowerCase() + ' balls' : 'Colors open') : G.wins[0] + ' – ' + G.wins[1];
   let msg = G.message;
   if (G.where === 'online' && s && !s.ai && s.seat !== Net.seat && G.phase !== 'moving' && G.phase !== 'over') msg = 'Watching ' + s.name + '…';
   else if (s && s.ai && G.phase !== 'moving' && G.phase !== 'over') msg = s.name + ' is lining up a shot…';
@@ -1246,7 +1457,7 @@ function updateHud() {
   if (G.where === 'online') { nd.classList.remove('hidden'); } else nd.classList.add('hidden');
 }
 function banner(text) { const b = $('#banner'); b.textContent = text; b.classList.remove('hidden'); b.style.animation = 'none'; void b.offsetWidth; b.style.animation = ''; clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.add('hidden'), 1500); }
-function react(text) { const r = $('#react'); r.querySelector('span').textContent = text; r.classList.remove('hidden'); r.style.animation = 'none'; void r.offsetWidth; r.style.animation = ''; clearTimeout(react.t); react.t = setTimeout(() => r.classList.add('hidden'), 2200); }
+function react(text) { const r = $('#react'); const sp = G.players[G.shooter]; if (sp) r.querySelector('img').src = avSrc(sp.avatar); r.querySelector('span').textContent = text; r.classList.remove('hidden'); r.style.animation = 'none'; void r.offsetWidth; r.style.animation = ''; clearTimeout(react.t); react.t = setTimeout(() => r.classList.add('hidden'), 2200); }
 function toast(text) { const t = $('#toast'); t.textContent = text; t.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), 3200); }
 
 /* ======================= input ======================= */
@@ -1430,14 +1641,22 @@ function netBroadcastState(full) {
     b: G.balls.map(b => [Math.round(b.x * 10) / 10, Math.round(b.y * 10) / 10, b.pocketed ? 1 : 0, Math.round(b.px), Math.round(b.py)]),
     ph: G.phase, sh: G.shooter, gr: G.groups, op: G.open ? 1 : 0, br: G.isBreak ? 1 : 0, bih: G.ballInHand ? 1 : 0, ki: G.kitchen ? 1 : 0,
     w: G.winner, wins: G.wins, aim: G.aim, msg: G.message, mt: G.matchType, np: G.nextPtr,
-    pl: G.players
+    pl: G.players,
+    cm: G.colorMode ? 1 : 0, bk: G.breaker,
+    ids: G.balls.map(b => b.id), cg: G.balls.map(b => b.colorGroup || groupOf(b.id))
   };
   Net.broadcast(pkt);
 }
 function applySnap(d) {
   if (G.screen !== 'game') { G.screen = 'game'; $('#lobby').classList.add('hidden'); $('#game').classList.remove('hidden'); resize(); }
   G.players = (d.pl || []).map((p, i) => Object.assign({}, p, { avatar: normAvatar(p.avatar, i) })); G.matchType = d.mt;
-  if (G.balls.length !== d.b.length) rack();
+  if (d.cm !== undefined) G.colorMode = !!d.cm;
+  if (d.bk !== undefined) G.breaker = d.bk;
+  if (G.balls.length !== d.b.length || (d.ids && d.ids.some((id, i) => G.balls[i].id !== id))) {
+    if (d.ids) G.balls = d.ids.map(id => newBall(id, 0, 0));
+    else if (G.colorMode) rackColors(); else rack();
+  }
+  if (d.cg) d.cg.forEach((cg, i) => { if (G.balls[i]) G.balls[i].colorGroup = cg; });
   d.b.forEach((a, i) => { const b = G.balls[i]; const wasP = b.pocketed; b.x = a[0]; b.y = a[1]; b.pocketed = !!a[2]; if (b.pocketed && !wasP) { b.sink = 1; b.px = a[3]; b.py = a[4]; featherBurst(a[3], a[4]); Snd.pocket(); } if (!b.pocketed) b.sink = 0; });
   const prevPhase = G.phase;
   G.phase = d.ph; G.shooter = d.sh; G.groups = d.gr; G.open = !!d.op; G.isBreak = !!d.br; G.ballInHand = !!d.bih; G.kitchen = !!d.ki;
@@ -1449,6 +1668,16 @@ function applySnap(d) {
 }
 function showGuestEnd() {
   const winSide = G.winner;
+  if (G.colorMode && G.players[winSide]) {
+    const w = G.players[winSide];
+    $('#endTitle').textContent = '🏆 ' + w.name + ' wins!';
+    const ea = $('#endAvatar'); if (ea) { ea.src = avSrc(w.avatar); ea.alt = w.name; ea.classList.remove('hidden'); }
+    $('#endSub').textContent = 'Playing as ' + chickenName(w.avatar) + (w.color ? ' · ' + COLOR_LABEL[w.color] + ' balls' : '') + ' — Wins: ' + G.players.map(p => p.name + ' ' + (p.wins || 0)).join(' · ');
+    $('#endOverlay').classList.remove('hidden');
+    $('#btnRematch2').textContent = '🔄 Ask for Rematch';
+    return;
+  }
+  const ea0 = $('#endAvatar'); if (ea0) ea0.classList.add('hidden');
   $('#endTitle').textContent = '🏆 ' + teamName(winSide) + ' wins!';
   $('#endSub').textContent = 'Wins — ' + teamName(0) + ' ' + G.wins[0] + ' : ' + G.wins[1] + ' ' + teamName(1);
   $('#endOverlay').classList.remove('hidden');
@@ -1475,15 +1704,14 @@ function renderRoomLobby() {
   const isHost = Net.role === 'host';
   const players = isHost ? lobby.players : lobby.players;
   $('#rosterCount').textContent = '(' + players.length + '/4)';
-  $('#roster').innerHTML = players.map((p, i) => '<div class="prow ' + (lobby.type === 'versus' ? (players.length === 2 ? (i === 0 ? 'teamA' : 'teamB') : (i % 2 === 0 ? 'teamA' : 'teamB')) : 'teamA') + '"><button class="avpick" type="button" data-seat="' + p.seat + '"' + ((isHost || p.seat === Net.seat) ? '' : ' disabled') + ' aria-label="Pick chicken"><img src="' + avSrc(p.avatar) + '" alt=""><span class="pickbadge">🐔</span></button><div class="pcol"><input data-seat="' + p.seat + '" maxlength="12" value="' + esc(p.name) + '"' + ((isHost || p.seat === Net.seat) ? '' : ' disabled') + '><button class="chkname avbtn" type="button" data-seat="' + p.seat + '"' + ((isHost || p.seat === Net.seat) ? '' : ' disabled') + '>Playing as <b>' + esc(chickenName(p.avatar)) + '</b> · pick chicken</button></div><span class="tag">' + (p.seat === 0 ? 'HOST' : 'P' + (p.seat + 1)) + (p.seat === Net.seat ? ' · you' : '') + '</span></div>').join('')
+  $('#roster').innerHTML = players.map((p, i) => '<div class="prow ' + ('') + '"><button class="avpick" type="button" data-seat="' + p.seat + '"' + ((isHost || p.seat === Net.seat) ? '' : ' disabled') + ' aria-label="Pick chicken"><img src="' + avSrc(p.avatar) + '" alt=""><span class="pickbadge">🐔</span></button><div class="pcol"><input data-seat="' + p.seat + '" maxlength="12" value="' + esc(p.name) + '"' + ((isHost || p.seat === Net.seat) ? '' : ' disabled') + '><button class="chkname avbtn" type="button" data-seat="' + p.seat + '"' + ((isHost || p.seat === Net.seat) ? '' : ' disabled') + '>Playing as <b>' + esc(chickenName(p.avatar)) + '</b> · pick chicken</button></div><span class="tag">' + (p.seat === 0 ? 'HOST' : 'P' + (p.seat + 1)) + (p.seat === Net.seat ? ' · you' : '') + '</span></div>').join('')
     + (players.length < 4 ? '<div class="prow empty"><span class="tag">Waiting for player… (share code ' + esc(Net.code || '') + ')</span></div>' : '');
   bindRosterInputs();
   const rs = $('#roomSettings');
   const n = players.length;
-  const desc = lobby.type === 'coop' ? '🤝 Co-op: all ' + n + ' players vs Nando (Rooster AI)' : (n === 2 ? '⚔️ Versus: 1v1' : n === 3 ? '⚔️ Versus: 2v1 teams' : '⚔️ Versus: 2v2 Scotch Doubles');
+  const desc = '🎨 Free-for-All Colored Balls · ' + (n < 2 ? 'waiting for players' : n + ' players, everyone for themselves') + (n >= 2 ? ' (' + colorsFor(n).map(c => COLOR_LABEL[c][0] + COLOR_LABEL[c].slice(1).toLowerCase()).join(', ') + ')' : '');
   if (isHost) {
-    rs.innerHTML = '<div class="seg" id="roomTypeSeg"><button data-rtype="versus" class="' + (lobby.type === 'versus' ? 'on' : '') + '">⚔️ Versus</button><button data-rtype="coop" class="' + (lobby.type === 'coop' ? 'on' : '') + '">🤝 Co-op vs Nando</button></div><p class="status">' + desc + '</p>';
-    $$('#roomTypeSeg button').forEach(b => b.onclick = () => { lobby.type = b.dataset.rtype; Net.broadcast(lobbyPacket()); renderRoomLobby(); });
+    rs.innerHTML = '<p class="status">' + desc + '</p>';
     $('#btnStartOnline').classList.toggle('hidden', n < 2);
   } else {
     rs.innerHTML = '<p class="status">' + desc + ' · waiting for the host to start</p>';
@@ -1536,7 +1764,7 @@ Net.on('message', ({ from, data }) => {
     else if (data.t === 'rematchReq') { toast(seatName(from) + ' wants a rematch!'); if (G.phase === 'over') $('#endSub').textContent += ' · ' + seatName(from) + ' wants a rematch!'; }
   } else {
     if (data.t === 'lobby') { lobby = { players: data.players, type: data.type, ai: data.ai }; Net.code = data.code; if (G.screen !== 'game') renderRoomLobby(); }
-    else if (data.t === 'start') { G.where = 'online'; lobby = data.lobby; startMatch(lobby.players.map(p => ({ name: p.name, avatar: p.avatar, seat: p.seat })), lobby.type, false); }
+    else if (data.t === 'start') { G.where = 'online'; lobby = data.lobby; startMatch(lobby.players.map(p => ({ name: p.name, avatar: p.avatar, seat: p.seat })), 'versus', false); }
     else if (data.t === 'snap') applySnap(data);
     else if (data.t === 'aimv') { G.remoteAim = { a: data.a }; const s = G.players[G.shooter]; if (s && s.seat !== Net.seat) { G.aim = data.a; G.power = data.p || 0; updatePower(); } }
     else if (data.t === 'emotev') showEmote(data.seat, data.text);
@@ -1574,12 +1802,13 @@ function renderLobby() {
   $$('#aiSeg button').forEach(b => b.classList.toggle('on', b.dataset.ai === G.ai));
   const solo = G.where === 'solo', online = G.where === 'online';
   $('#countRow').classList.toggle('hidden', solo || online);
-  $('#typeSeg').parentElement && $('#typeSeg').classList.toggle('hidden', solo);
-  $('#typeSeg').previousElementSibling.classList.toggle('hidden', solo);
-  $('#aiRow').classList.toggle('hidden', !(solo || G.type === 'coop'));
+  // multiplayer is always Free-for-All Colored Balls now: no Versus / Co-op selector
+  $('#typeSeg').classList.add('hidden');
+  $('#typeSeg').previousElementSibling.classList.add('hidden');
+  $('#aiRow').classList.toggle('hidden', !solo);
   $('#localActions').classList.toggle('hidden', online);
   $('#onlineActions').classList.toggle('hidden', !online);
-  $('#namesNum').textContent = solo ? '3' : (online ? '3' : '4');
+  $('#namesNum').textContent = solo ? '2' : (online ? '2' : '3');
   const n = solo ? 1 : online ? 2 : G.count;
   const nl = $('#nameList');
   nl.innerHTML = '';
@@ -1600,23 +1829,19 @@ function renderLobby() {
   if (online) $('#namesBlock .step').innerHTML = '<span class="num">3</span> Default names <small class="hint">(edit in the room too)</small>';
   renderPreview();
   const vh = $('#versusHint');
-  if (online) vh.textContent = '1v1 · 2v1 · 2v2 teams';
-  else if (G.count === 2) vh.textContent = '1v1 Classic 8-Ball';
-  else if (G.count === 3) vh.textContent = '2v1 Teams';
-  else vh.textContent = '2v2 Scotch Doubles';
+  if (vh) vh.textContent = 'Free-for-All Colored Balls';
+
 }
 function renderPreview() {
   const el = $('#teamPreview');
   const nm = i => esc(lobbyNames[i]);
   if (G.where === 'solo') { el.innerHTML = '<b class="a">' + nm(0) + '</b> vs <b class="b">Nando (Rooster AI)</b>'; return; }
   if (G.where === 'online') {
-    el.innerHTML = G.type === 'coop' ? '🤝 Everyone who joins teams up and rotates shots vs <b class="b">Nando (Rooster AI)</b>. Host a room, share the 4-letter code, then tap Start Match.' : '⚔️ 2 players: 1v1 · 3 players: 2v1 teams · 4 players: 2v2 teams (alternating shots). Host a room and share the code or invite link!';
+    el.innerHTML = '🎨 <b>Free-for-All Colored Balls</b>: 2–4 players, everyone plays for themselves with their own color. Pocket a color to claim it, clear it, then sink the 8-ball to win! Host a room and share the code or invite link.';
     return;
   }
-  if (G.type === 'coop') { el.innerHTML = '🤝 <b class="a">TEAM ' + Array.from({ length: G.count }, (_, i) => nm(i).toUpperCase()).join(' & ') + '</b> rotate shots vs <b class="b">NANDO (ROOSTER AI)</b>'; return; }
-  if (G.count === 2) el.innerHTML = '⚔️ <b class="a">' + nm(0) + '</b> vs <b class="b">' + nm(1) + '</b>';
-  else if (G.count === 3) el.innerHTML = '⚔️ <b class="a">Team ' + nm(0) + ' & ' + nm(2) + '</b> vs <b class="b">' + nm(1) + '</b> (2v1)';
-  else el.innerHTML = '⚔️ <b class="a">Team ' + nm(0) + ' & ' + nm(2) + '</b> vs <b class="b">Team ' + nm(1) + ' & ' + nm(3) + '</b> (alternating shots)';
+  const cl = colorsFor(G.count).map(c => '<b style="color:' + lighten(COLOR_HEX[c], 0.25) + '">' + COLOR_LABEL[c][0] + COLOR_LABEL[c].slice(1).toLowerCase() + '</b>').join(' · ');
+  el.innerHTML = '🎨 <b>Free-for-All Colored Balls</b> · ' + Array.from({ length: G.count }, (_, i) => nm(i)).join(' vs ') + '<br>Colors: ' + cl + ' — claim a color by pocketing it, clear it, then sink the 8-ball!';
 }
 $$('#whereSeg button').forEach(b => b.onclick = () => { G.where = b.dataset.where; prefs.where = G.where; savePrefs(); renderLobby(); });
 $$('#typeSeg button').forEach(b => b.onclick = () => { G.type = b.dataset.type; prefs.type = G.type; savePrefs(); renderLobby(); });
@@ -1626,7 +1851,7 @@ function localList() { return Array.from({ length: G.count }, (_, i) => ({ name:
 $('#btnStartLocal').onclick = () => {
   Snd.init();
   if (G.where === 'solo') startMatch([{ name: lobbyNames[0], avatar: lobbyAvatars[0], seat: 0 }], 'solo', false);
-  else startMatch(localList(), G.type, false);
+  else startMatch(localList(), 'versus', false);
 };
 $('#btnHost').onclick = () => {
   Snd.init();
@@ -1652,7 +1877,7 @@ $('#btnStartOnline').onclick = () => {
   G.where = 'online'; G.ai = lobby.ai;
   Net.locked = true;
   Net.broadcast({ t: 'start', lobby });
-  startMatch(lobby.players.map(p => ({ name: p.name, avatar: p.avatar, seat: p.seat })), lobby.type, false);
+  startMatch(lobby.players.map(p => ({ name: p.name, avatar: p.avatar, seat: p.seat })), 'versus', false);
 };
 function backToLobby(keepNet) {
   G.screen = 'lobby';
