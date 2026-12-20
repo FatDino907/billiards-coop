@@ -38,8 +38,9 @@ const FELTS = {
 const CHICKENS = [
   ['nando', 'Nando'], ['butterscotch', 'Butterscotch'], ['cedar', 'Cedar'], ['charlotte', 'Charlotte'], ['curly', 'Curly'],
   ['daffodil', 'Daffodil'], ['delilah', 'Delilah'], ['dirty_beak', 'Dirty Beak'], ['edith', 'Edith'], ['eleanor', 'Eleanor'],
-  ['elsa', 'Elsa'], ['grandma', 'Grandma'], ['henrietta', 'Henrietta'], ['marceline', 'Marceline'], ['ms_frizzle', 'Ms. Frizzle'], ['nightmare', 'Nightmare'], ['penguin', 'Penguin'],
-  ['phoebe', 'Phoebe'], ['pip', 'Pip'], ['shortcake', 'Shortcake'], ['willow', 'Willow'], ['yoshi', 'Yoshi']
+  ['elsa', 'Elsa'], ['grace', 'Grace'], ['grandma', 'Grandma'], ['henrietta', 'Henrietta'], ['marceline', 'Marceline'],
+  ['ms_becky', 'Ms. Becky'], ['ms_frizzle', 'Ms. Frizzle'], ['nightmare', 'Nightmare'], ['penguin', 'Penguin'],
+  ['phoebe', 'Phoebe'], ['pip', 'Pip'], ['pretty_girl', 'Pretty Girl'], ['shortcake', 'Shortcake'], ['willow', 'Willow'], ['yoshi', 'Yoshi']
 ];
 const AVATARS = Object.fromEntries(CHICKENS.map(([k]) => [k, 'img/chickens/' + k + '.webp']));
 const CHICKEN_NAMES = Object.fromEntries(CHICKENS);
