@@ -584,7 +584,7 @@ function respot(id) {
 function overlaps(x, y, ignoreId) { return G.balls.some(b => b.id !== ignoreId && !b.pocketed && Math.hypot(b.x - x, b.y - y) < R * 2.02); }
 function validCuePos(x, y) {
   if (x < R || x > L - R || y < R || y > W - R) return false;
-  if (G.kitchen && x > HEAD_X) return false;
+  if (G.kitchen && x > HEAD_X + 0.5) return false;
   return !overlaps(x, y, 0);
 }
 function endGame(winSide, why) {
@@ -1280,8 +1280,8 @@ function endDrag(e) {
   if (d.kind === 'place') {
     if (cancelled) return;
     const cb = cueBall();
-    if (!validCuePos(cb.x, cb.y)) { G.message = 'Place the cue ball on an open spot' + (G.kitchen ? ' behind the head string' : ''); updateHud(); }
-    else { G.message = 'Place the cue ball on an open spot' + (G.kitchen ? ' behind the head string' : ''); updateHud(); }
+    if (!validCuePos(cb.x, cb.y)) { G.message = 'Move the cue ball off other balls' + (G.kitchen ? ' behind the line' : ''); updateHud(); }
+    else { G.message = G.players[G.shooter].name + ': tap ✓ Ready to aim when set'; updateHud(); }
   } else if (d.kind === 'pull') {
     const p = G.power; G.pulling = false;
     if (!cancelled && d.active && p >= 0.06 && canControl() && G.phase === 'aim') { doShoot(G.aim, p); }
@@ -1290,8 +1290,16 @@ function endDrag(e) {
   }
 }
 function confirmPlacement() {
+  if (G.phase !== 'place') return;
+  drag = null;
   const cb = cueBall();
-  if (G.phase !== 'place' || !validCuePos(cb.x, cb.y)) return;
+  if (G.kitchen && cb.x > HEAD_X) cb.x = HEAD_X;
+  cb.x = Math.max(R, Math.min(G.kitchen ? HEAD_X : L - R, cb.x));
+  cb.y = Math.max(R, Math.min(W - R, cb.y));
+  if (!validCuePos(cb.x, cb.y)) {
+    toast('Move the cue ball to an open spot first!');
+    return;
+  }
   G.phase = 'aim'; G.kitchen = false; G.ballInHand = false;
   G.message = G.players[G.shooter].name + ': drag to aim · pull back on the cue stick to shoot';
   updateHud(); sendPlace(true); netBroadcastState(true);
@@ -1302,7 +1310,8 @@ canvas.addEventListener('lostpointercapture', e => { if (drag && e.pointerId ===
 window.addEventListener('blur', () => { if (drag) { drag = null; G.pulling = false; G.power = 0; updatePower(); } });
 function moveCue(x, y) {
   const cb = cueBall();
-  cb.x = Math.max(R, Math.min(L - R, x)); cb.y = Math.max(R, Math.min(W - R, y));
+  const maxX = G.kitchen ? HEAD_X : L - R;
+  cb.x = Math.max(R, Math.min(maxX, x)); cb.y = Math.max(R, Math.min(W - R, y));
   sendPlace(false);
 }
 function aimAt(w) {
@@ -1328,7 +1337,7 @@ track.addEventListener('pointerup', e => {
 });
 track.addEventListener('pointercancel', () => { powerDrag = false; G.power = 0; updatePower(); });
 $('#btnShoot').addEventListener('click', () => { Snd.init(); if (!canControl() || G.phase !== 'aim') return; doShoot(G.aim, G.power > 0.05 ? G.power : 0.55); G.power = 0; updatePower(); });
-$('#btnReady').addEventListener('click', () => { if (canControl()) confirmPlacement(); });
+$('#btnReady').addEventListener('click', e => { e.preventDefault(); Snd.init(); if (canControl()) confirmPlacement(); });
 function updatePower() {
   const pct = G.power * 100;
   $('#powerFill').style.width = 'calc(' + pct + '% - ' + (pct / 100 * 6) + 'px)';
