@@ -1505,6 +1505,11 @@ function showEmote(seat, text) { toast(seatName(seat) + ': ' + text); Snd.cluck(
 /* ======================= lobby UI ======================= */
 const lobbyNames = prefs.names.slice(), lobbyAvatars = prefs.avatars.slice();
 if (lobbyNames[0] === 'Zaa') { lobbyNames[0] = 'Elizabeth'; prefs.names = lobbyNames.slice(); savePrefs(); }
+if (!prefs.avatarFix1) {
+  if (/^elizabeth$/i.test(lobbyNames[0]) && lobbyAvatars[0] === 'cameron') lobbyAvatars[0] = 'zaa';
+  if (/^cameron$/i.test(lobbyNames[1]) && lobbyAvatars[1] === 'zaa') lobbyAvatars[1] = 'cameron';
+  prefs.avatars = lobbyAvatars.slice(); prefs.avatarFix1 = true; savePrefs();
+}
 function renderLobby() {
   $$('#whereSeg button').forEach(b => b.classList.toggle('on', b.dataset.where === G.where));
   $$('#typeSeg button').forEach(b => b.classList.toggle('on', b.dataset.type === G.type));
