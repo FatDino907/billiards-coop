@@ -5,13 +5,13 @@ const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 
 /* ======================= constants ======================= */
-const L = 1000, W = 500, RAIL = 58, R = 12.2;
+const L = 1000, W = 540, RAIL = 44, R = 16.0;
 const HEAD_X = L / 4, FOOT_X = L * 3 / 4;
-const CORNER_GAP = 40, SIDE_GAP = 30;
+const CORNER_GAP = 48, SIDE_GAP = 36;
 const POCKETS = [
-  { x: -8, y: -8, r: 27, side: false }, { x: L + 8, y: -8, r: 27, side: false },
-  { x: -8, y: W + 8, r: 27, side: false }, { x: L + 8, y: W + 8, r: 27, side: false },
-  { x: L / 2, y: -14, r: 24, side: true }, { x: L / 2, y: W + 14, r: 24, side: true }
+  { x: -8, y: -8, r: 33, side: false }, { x: L + 8, y: -8, r: 33, side: false },
+  { x: -8, y: W + 8, r: 33, side: false }, { x: L + 8, y: W + 8, r: 33, side: false },
+  { x: L / 2, y: -14, r: 29, side: true }, { x: L / 2, y: W + 14, r: 29, side: true }
 ];
 const JAWS = [];
 (function buildJaws() {
@@ -830,9 +830,9 @@ function drawSpectators(now) {
   const spots = [];
   if (view.portrait) {
     const topGap = t.y, botGap = ch - (t.y + t.h);
-    const size = Math.max(34, Math.min(64, Math.max(topGap, botGap) * 0.95));
-    if (topGap > 30) { spots.push({ x: t.x + t.w * 0.22, y: t.y - size * 0.48, s: Math.min(size, topGap * 1.05), i: 0 }); spots.push({ x: t.x + t.w * 0.74, y: t.y - size * 0.48, s: Math.min(size, topGap * 1.05), i: 1 }); }
-    if (botGap > 30) { spots.push({ x: t.x + t.w * 0.24, y: t.y + t.h + Math.min(size, botGap) * 0.48, s: Math.min(size, botGap * 1.05), i: 2 }); spots.push({ x: t.x + t.w * 0.72, y: t.y + t.h + Math.min(size, botGap) * 0.48, s: Math.min(size, botGap * 1.05), i: 3 }); }
+    const size = Math.max(30, Math.min(48, Math.max(topGap, botGap) * 0.92));
+    if (topGap > 24) { spots.push({ x: t.x + t.w * 0.22, y: t.y - topGap * 0.50, s: Math.min(size, topGap * 0.98), i: 0 }); spots.push({ x: t.x + t.w * 0.78, y: t.y - topGap * 0.50, s: Math.min(size, topGap * 0.98), i: 1 }); }
+    if (botGap > 24) { spots.push({ x: t.x + t.w * 0.22, y: t.y + t.h + botGap * 0.46, s: Math.min(size, botGap * 0.94), i: 2 }); spots.push({ x: t.x + t.w * 0.78, y: t.y + t.h + botGap * 0.46, s: Math.min(size, botGap * 0.94), i: 3 }); }
   } else {
     const leftGap = t.x, rightGap = cw - (t.x + t.w);
     const size = Math.max(40, Math.min(92, Math.max(leftGap, rightGap) * 0.9));
@@ -934,12 +934,12 @@ function resize() {
   const ow = L + RAIL * 2, oh = W + RAIL * 2;
   let availW, availH, baseX, baseY;
   if (view.portrait) {
-    const topM = Math.max(50, Math.min(84, ch * 0.10)), botM = Math.max(50, Math.min(84, ch * 0.10));
-    availW = cw - 12; availH = ch - topM - botM; baseX = 6; baseY = topM;
+    const topM = Math.max(30, Math.min(44, ch * 0.062)), botM = Math.max(30, Math.min(44, ch * 0.062));
+    availW = cw - 4; availH = ch - topM - botM; baseX = 2; baseY = topM;
     view.scale = Math.min(availW / oh, availH / ow);
   } else {
-    const sideM = Math.max(64, Math.min(120, cw * 0.075));
-    availW = cw - sideM * 2; availH = ch - 12; baseX = sideM; baseY = 6;
+    const sideM = cw < 950 ? Math.max(44, Math.min(68, cw * 0.07)) : Math.max(64, Math.min(110, cw * 0.075));
+    availW = cw - sideM * 2; availH = ch - 6; baseX = sideM; baseY = 3;
     view.scale = Math.min(availW / ow, availH / oh);
   }
   const usedW = (view.portrait ? oh : ow) * view.scale, usedH = (view.portrait ? ow : oh) * view.scale;
