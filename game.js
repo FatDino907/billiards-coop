@@ -432,7 +432,7 @@ function stepPhysics(dt) {
         if (rv < 0) {
           const e = 0.96, imp = -(1 + e) * rv / 2;
           a.vx -= imp * nx; a.vy -= imp * ny; b.vx += imp * nx; b.vy += imp * ny;
-          if (a.id === 0 || b.id === 0) { if (events.first === null) events.first = a.id === 0 ? b.id : a.id; }
+          if (a.id === 0 || b.id === 0) { if (events.first === null) { events.first = a.id === 0 ? b.id : a.id; if (G.isBreak) { banner('CRACKED THE EGGS!'); react('Cracked the eggs! 🥚'); } } }
           events.anyContact = true;
           const v = Math.abs(rv); if (v > 25) { Snd.clack(v); if (v > 300) sparkle((a.x + b.x) / 2, (a.y + b.y) / 2, 3); }
         }
@@ -507,7 +507,7 @@ function evaluateShot() {
   const onEightBefore = myGroupBefore && !G.balls.some(b => b.id !== 8 && groupOf(b.id) === myGroupBefore && (!b.pocketed || objPocketed.includes(b.id)));
 
   if (events.first === null) { foul = true; foulReason = 'No ball hit'; }
-  if (cueIn) { foul = true; foulReason = 'Scratch'; }
+  if (cueIn) { foul = true; foulReason = 'Chicken scratch'; }
 
   if (wasBreak) {
     if (!foul && objPocketed.filter(i => i !== 8).length === 0 && events.railBalls.size < 4) { foul = true; foulReason = 'Weak break'; }
@@ -552,7 +552,7 @@ function evaluateShot() {
 
   if (result) {
     const winSide = result === 'win' ? side : other;
-    endGame(winSide, result === 'win' ? '' : (eightIn ? (cueIn ? 'Scratched on the 8-ball!' : 'Pocketed the 8-ball too early!') : 'Lost on the 8-ball'));
+    endGame(winSide, result === 'win' ? '' : (eightIn ? (cueIn ? 'Chicken scratch on the 8-ball!' : 'Pocketed the 8-ball too early!') : 'Lost on the 8-ball'));
     return;
   }
 
@@ -570,7 +570,7 @@ function evaluateShot() {
   }
   if (foul) {
     G.ballInHand = true; G.kitchen = false; G.phase = 'place';
-    Snd.bawk(); banner('FOWL BALL!'); react('Bawk! Foul!'); flockReact('foul');
+    Snd.bawk(); banner(cueIn ? 'CHICKEN SCRATCH!' : 'FOWL BALL!'); react(cueIn ? 'Chicken scratch! 🐔' : 'Bawk! Foul!'); flockReact('foul');
     G.message = foulReason + '! ' + G.players[G.shooter].name + ': ball in hand — drag the cue ball, then tap Ready';
   } else {
     G.ballInHand = false; G.phase = 'aim';
