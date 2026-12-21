@@ -1745,6 +1745,7 @@ function setNetStatus(s) {
   if (s.state === 'disconnected') { toast(txt); }
 }
 Net.on('status', setNetStatus);
+Net.on('code', () => { if (Net.role === 'host' && !$('#roomLobby').classList.contains('hidden')) $('#roomCodeShow').textContent = Net.code; });
 Net.on('join', ({ seat }) => { /* wait for hello */ });
 Net.on('leave', ({ seat }) => {
   lobby.players = lobby.players.filter(p => p.seat !== seat);
@@ -1862,11 +1863,12 @@ $('#btnHost').onclick = () => {
 };
 $('#btnJoin').onclick = () => {
   Snd.init();
-  const code = $('#joinCode').value.trim().toUpperCase();
+  const code = Net.cleanCode($('#joinCode').value);
+  $('#joinCode').value = code;
   if (code.length !== 4) { $('#onlineStatus').textContent = 'Enter the 4-character room code.'; return; }
   Net.join(code); lobby = { players: [], type: 'versus', ai: 'chill' };
   renderRoomLobby();
-  $('#roomStatus').textContent = 'Connecting to room ' + code + '…';
+  $('#roomStatus').textContent = 'Joining room ' + code + '…';
 };
 $('#btnCopyLink').onclick = async () => {
   const url = location.origin + location.pathname + '?room=' + Net.code;
@@ -1918,10 +1920,10 @@ $('#speckleToggle2').onchange = e => { prefs.speckle = e.target.checked; $('#spe
 /* ======================= boot ======================= */
 renderFeltSegs(); setMute(prefs.mute); renderLobby();
 const roomParam = new URLSearchParams(location.search).get('room');
-if (roomParam && /^[A-Za-z0-9]{4}$/.test(roomParam)) {
+if (roomParam && /^[A-Za-z0-9\s-]{4,8}$/.test(roomParam) && Net.cleanCode(roomParam).length === 4) {
   G.where = 'online'; renderLobby();
-  $('#joinCode').value = roomParam.toUpperCase();
-  $('#onlineStatus').textContent = 'Invite for room ' + roomParam.toUpperCase() + ' — tap Join Room!';
+  $('#joinCode').value = Net.cleanCode(roomParam);
+  $('#onlineStatus').textContent = 'Invite for room ' + Net.cleanCode(roomParam) + ' — tap Join Room!';
 }
 resize();
 requestAnimationFrame(loop);

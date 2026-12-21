@@ -6,8 +6,7 @@
 <meta name="theme-color" content="#2a1a0e">
 <title>Cock &amp; Balls: Billiards Coop</title>
 <link rel="icon" href="img/mascot.webp">
-<link rel="stylesheet" href="style.css">
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <div id="app">
@@ -67,7 +66,7 @@
         <div id="onlineActions" class="actions hidden">
           <button class="btn primary big" id="btnHost">🏠 Host a Room</button>
           <div class="join-row">
-            <input id="joinCode" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <input id="joinCode" maxlength="80" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
             <button class="btn" id="btnJoin">Join Room</button>
           </div>
           <p class="status" id="onlineStatus"></p>
@@ -164,7 +163,7 @@
     <button class="btn ghost" id="btnPickerClose">Cancel</button>
   </div>
 </div>
-<script src="net.js"></script>
-<script src="game.js"></script>
+<script src="net.js?v=3"></script>
+<script src="game.js?v=3"></script>
 </body>
 </html>
