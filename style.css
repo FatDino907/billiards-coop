@@ -242,3 +242,14 @@ h1 span{color:#f28c38}
 .end-avatar{width:110px;height:110px;border-radius:50%;object-fit:cover;border:4px solid #e8c27a;box-shadow:0 0 18px rgba(255,210,100,.5)}
 .end-avatar.hidden{display:none}
 @media (max-height:500px){.pcard .pf{width:24px;height:24px}}
+
+/* ===== v4 ===== */
+#gameSeg{margin-bottom:4px}
+#gameSeg button b{font-size:16px}
+.room-game{margin:2px 0 6px}
+.room-game button:disabled{opacity:.85;cursor:default}
+#colorCards.nine .cdots .mini{width:11px;height:11px}
+#react{filter:drop-shadow(0 3px 6px rgba(0,0,0,.55))}
+#react img{box-shadow:0 0 0 2px #fff3d6,0 0 12px rgba(255,200,90,.7)}
+#react span{box-shadow:0 2px 0 #a8742e,0 4px 10px rgba(0,0,0,.4)}
+#react{bottom:auto;top:8px}

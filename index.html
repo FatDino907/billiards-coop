@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#2a1a0e">
 <title>Cock &amp; Balls: Billiards Coop</title>
 <link rel="icon" href="img/mascot.webp">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <div id="app">
@@ -17,7 +17,7 @@
         <img class="mascot" src="img/mascot.webp" alt="Rooster pool mascot">
         <div>
           <h1>Cock <span>&amp;</span> Balls</h1>
-          <p class="sub">Billiards Coop · Chicken 8-Ball Pool</p>
+          <p class="sub">Billiards Coop · Chicken Pool</p>
         </div>
       </header>
 
@@ -29,6 +29,12 @@
           <button data-where="solo"><b>🐔 Solo</b><small>Just you vs Rooster AI</small></button>
         </div>
 
+        <div class="step"><span class="num">2</span> Game</div>
+        <div class="seg" id="gameSeg">
+          <button data-game="8"><b>🎱 8-Ball</b><small>Classic solids &amp; stripes · colored balls</small></button>
+          <button data-game="9"><b>🔷 9-Ball</b><small>Diamond rack · lowest ball first</small></button>
+        </div>
+
         <div class="step"><span class="num">2</span> Match type</div>
         <div class="seg" id="typeSeg">
           <button data-type="versus"><b>⚔️ Versus</b><small id="versusHint">1v1 Classic 8-Ball</small></button>
@@ -36,7 +42,7 @@
         </div>
 
         <div id="countRow">
-          <div class="step"><span class="num">2</span> How many players?</div>
+          <div class="step"><span class="num">3</span> How many players?</div>
           <div class="seg three" id="countSeg">
             <button data-count="2">2 Players</button>
             <button data-count="3">3 Players</button>
@@ -163,7 +169,7 @@
     <button class="btn ghost" id="btnPickerClose">Cancel</button>
   </div>
 </div>
-<script src="net.js?v=3"></script>
-<script src="game.js?v=3"></script>
+<script src="net.js?v=4"></script>
+<script src="game.js?v=4"></script>
 </body>
 </html>

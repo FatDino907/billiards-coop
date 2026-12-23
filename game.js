@@ -64,8 +64,9 @@ const COLOR_LABEL = { red: 'RED', gold: 'GOLD', blue: 'BLUE', purple: 'PURPLE' }
 const colorsFor = n => n <= 2 ? ['red', 'gold'] : n === 3 ? ['red', 'gold', 'blue'] : ['red', 'gold', 'blue', 'purple'];
 
 /* ======================= persisted prefs ======================= */
-const prefs = Object.assign({ felt: 'emerald', speckle: false, mute: false, names: DEFAULTS.map(d => d.name), avatars: DEFAULTS.map(d => d.avatar), where: 'local', type: 'versus', count: 2, ai: 'chill' },
+const prefs = Object.assign({ felt: 'emerald', speckle: false, mute: false, names: DEFAULTS.map(d => d.name), avatars: DEFAULTS.map(d => d.avatar), where: 'local', type: 'versus', count: 2, ai: 'chill', game: '8' },
   JSON.parse(localStorage.getItem('cockballs_prefs') || '{}'));
+if (prefs.game !== '9') prefs.game = '8';
 function savePrefs() { try { localStorage.setItem('cockballs_prefs', JSON.stringify(prefs)); } catch (e) {} }
 
 /* ======================= audio ======================= */
@@ -92,6 +93,35 @@ const Snd = {
   pocket() { this.tone(180, 0.18, 'sine', 0.35, 60); this.burst(0.12, 700, 0.2, 'lowpass', 0.05); this.tone(90, 0.2, 'triangle', 0.2, 50, 0.1); },
   cluck() { [0, 0.11, 0.2].forEach((d, i) => this.tone(700 - i * 90, 0.07, 'square', 0.06, 420 - i * 60, d)); },
   bawk() { this.tone(520, 0.12, 'sawtooth', 0.12, 900); this.tone(900, 0.28, 'sawtooth', 0.14, 300, 0.12); this.tone(300, 0.2, 'square', 0.05, 200, 0.3); },
+  // v4 realistic billiards SFX
+  clack(v) { // crisp phenolic resin clack: short bright transient + inharmonic resin ring
+    if (this.muted || !this.ctx) return; const c = this.ctx, t = c.currentTime;
+    const g0 = Math.min(0.7, 0.06 + v / 1500);
+    const n = this.noise(0.02), hp = c.createBiquadFilter(), gn = c.createGain(); hp.type = 'highpass'; hp.frequency.value = 2500;
+    gn.gain.setValueAtTime(g0, t); gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.018);
+    n.connect(hp).connect(gn).connect(c.destination); n.start(t);
+    [[3150, 1], [5270, 0.45], [7840, 0.22]].forEach(([f, a], i) => {
+      const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f * (0.98 + Math.random() * 0.04), t);
+      g.gain.setValueAtTime(g0 * a * 0.55, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05 - i * 0.012);
+      o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.07);
+    });
+  },
+  strike(p) { // leather cue-tip thump
+    if (this.muted || !this.ctx) return; const c = this.ctx, t = c.currentTime;
+    this.tone(190 + p * 40, 0.09, 'sine', 0.18 + p * 0.3, 85);
+    this.burst(0.035, 1400 + p * 1200, 0.12 + p * 0.3, 'bandpass');
+    if (p > 0.8) this.burst(0.09, 900, 0.12, 'lowpass', 0.005);
+  },
+  pocket() { // ball dropping into leather pocket + rolling rattle in the return
+    if (this.muted || !this.ctx) return;
+    this.tone(150, 0.16, 'sine', 0.38, 55); this.burst(0.08, 600, 0.22, 'lowpass', 0.01);
+    this.tone(420, 0.05, 'triangle', 0.12, 260, 0.07);
+    [0.2, 0.29, 0.37, 0.46, 0.54].forEach((d, i) => { this.burst(0.05, 380 + i * 40, 0.13 - i * 0.02, 'lowpass', d); this.tone(95 + i * 6, 0.06, 'triangle', 0.08 - i * 0.012, 60, d); });
+  },
+  winCluck() { // cheerful coop cluck: rising clucks then a happy chirp
+    [0, 0.12, 0.23, 0.33].forEach((d, i) => { this.tone(560 + i * 70, 0.08, 'square', 0.05, 380 + i * 60, d); this.tone(1120 + i * 140, 0.06, 'sine', 0.04, 900, d + 0.01); });
+    this.tone(900, 0.22, 'sine', 0.07, 1500, 0.46);
+  },
   crow() { this.tone(420, 0.25, 'sawtooth', 0.12, 700); this.tone(700, 0.3, 'sawtooth', 0.12, 640, 0.22); this.tone(640, 0.25, 'sawtooth', 0.11, 520, 0.5); this.tone(500, 0.6, 'sawtooth', 0.12, 330, 0.72); }
 };
 
@@ -307,6 +337,60 @@ function paintTable(feltKey) {
     const bg = g.createLinearGradient(0, py, 0, py + 12); bg.addColorStop(0, '#e9c878'); bg.addColorStop(1, '#8a6524');
     [-1, 1].forEach(s => { g.fillStyle = bg; roundRect(g, L / 2 + s * (SIDE_GAP + 12) - 9, py, 18, 12, 3); g.fill(); g.fillStyle = '#6e4e18'; g.beginPath(); g.arc(L / 2 + s * (SIDE_GAP + 12), py + 6, 2.4, 0, Math.PI * 2); g.fill(); });
   });
+  // ===== v4 realism pass =====
+  // richer walnut woodgrain: long cathedral streaks + fine pores on the rails
+  g.save(); roundRect(g, -RAIL, -RAIL, ow, oh, 30); g.clip();
+  g.beginPath(); g.rect(-RAIL, -RAIL, ow, oh); g.rect(-cush, -cush, L + cush * 2, W + cush * 2); g.clip('evenodd');
+  const wr = rng(77);
+  for (let k = 0; k < 150; k++) {
+    const horiz = wr() > 0.35;
+    g.strokeStyle = wr() > 0.5 ? 'rgba(28,12,4,' + (0.10 + wr() * 0.22) + ')' : 'rgba(214,142,74,' + (0.07 + wr() * 0.16) + ')';
+    g.lineWidth = 0.4 + wr() * 1.3;
+    if (horiz) { const y0 = wr() > 0.5 ? -RAIL + wr() * RAIL : W + wr() * RAIL; const x0 = -RAIL + wr() * ow * 0.8; g.beginPath(); g.moveTo(x0, y0); g.bezierCurveTo(x0 + 60, y0 + (wr() - 0.5) * 5, x0 + 140, y0 + (wr() - 0.5) * 5, x0 + 120 + wr() * 160, y0 + (wr() - 0.5) * 3); g.stroke(); }
+    else { const x0 = wr() > 0.5 ? -RAIL + wr() * RAIL : L + wr() * RAIL; const y0 = wr() * W * 0.8; g.beginPath(); g.moveTo(x0, y0); g.bezierCurveTo(x0 + (wr() - 0.5) * 5, y0 + 50, x0 + (wr() - 0.5) * 5, y0 + 120, x0 + (wr() - 0.5) * 3, y0 + 90 + wr() * 120); g.stroke(); }
+  }
+  for (let k = 0; k < 900; k++) { const x = -RAIL + wr() * ow, y = -RAIL + wr() * oh; if (x > -cush && x < L + cush && y > -cush && y < W + cush) continue; g.fillStyle = 'rgba(20,8,2,' + (0.08 + wr() * 0.18) + ')'; g.fillRect(x, y, 0.7 + wr() * 1.6, 0.6); }
+  // satin varnish sheen across the rails
+  const vg2 = g.createLinearGradient(0, -RAIL, 0, W + RAIL); vg2.addColorStop(0, 'rgba(255,225,170,.16)'); vg2.addColorStop(0.18, 'rgba(255,225,170,0)'); vg2.addColorStop(0.85, 'rgba(0,0,0,0)'); vg2.addColorStop(1, 'rgba(0,0,0,.28)');
+  g.fillStyle = vg2; g.fillRect(-RAIL, -RAIL, ow, oh);
+  g.restore();
+  // brushed brass on the corner castings (fine horizontal brush lines)
+  g.save();
+  [[-RAIL, -RAIL, 1, 1], [L + RAIL, -RAIL, -1, 1], [-RAIL, W + RAIL, 1, -1], [L + RAIL, W + RAIL, -1, -1]].forEach(([bx, by, sx, sy]) => {
+    g.save(); g.beginPath(); g.rect(sx > 0 ? bx : bx - 54, sy > 0 ? by : by - 54, 54, 54); g.clip();
+    for (let k = 0; k < 40; k++) { const yy = (sy > 0 ? by : by - 54) + k * 1.35; g.strokeStyle = k % 2 ? 'rgba(255,245,200,.16)' : 'rgba(70,45,10,.14)'; g.lineWidth = 0.5; g.beginPath(); g.moveTo(bx - 60, yy); g.lineTo(bx + 60, yy + 1.5 * sy); g.stroke(); }
+    g.restore();
+  });
+  g.restore();
+  // mother-of-pearl iridescence on the diamond sights
+  const pearl = (x, y, ang) => { g.save(); g.translate(x, y); g.rotate(ang); const pg = g.createLinearGradient(-4, -7, 4, 7); pg.addColorStop(0, 'rgba(255,190,220,.28)'); pg.addColorStop(0.35, 'rgba(190,240,255,.22)'); pg.addColorStop(0.7, 'rgba(210,255,210,.16)'); pg.addColorStop(1, 'rgba(255,230,170,.25)'); g.fillStyle = pg; g.beginPath(); g.moveTo(0, -6.4); g.lineTo(4, 0); g.lineTo(0, 6.4); g.lineTo(-4, 0); g.closePath(); g.fill(); g.restore(); };
+  for (let i = 1; i <= 3; i++) { pearl(L / 8 * i, -RAIL / 2 - 8, 0); pearl(L / 2 + L / 8 * i, -RAIL / 2 - 8, 0); pearl(L / 8 * i, W + RAIL / 2 + 8, 0); pearl(L / 2 + L / 8 * i, W + RAIL / 2 + 8, 0); }
+  for (let i = 1; i <= 3; i++) { pearl(-RAIL / 2 - 8, W / 4 * i, Math.PI / 2); pearl(L + RAIL / 2 + 8, W / 4 * i, Math.PI / 2); }
+  // tournament felt: fine woven cloth grain (warp & weft threads)
+  g.save(); g.beginPath(); g.rect(0, 0, L, W); g.clip();
+  const fr = rng(1234);
+  for (let y = 0; y < W; y += 1.5) for (let x = 0; x < L; x += 3) { if (fr() < 0.55) { g.fillStyle = 'rgba(255,255,235,' + (0.025 + fr() * 0.05) + ')'; g.fillRect(x + fr(), y, 2.2, 0.7); } }
+  for (let x = 0; x < L; x += 1.5) for (let y = 0; y < W; y += 3) { if (fr() < 0.5) { g.fillStyle = 'rgba(0,0,0,' + (0.03 + fr() * 0.06) + ')'; g.fillRect(x, y + fr(), 0.7, 2.2); } }
+  // nap direction: subtle lengthwise tonal bands from brushing the cloth
+  for (let y = 0; y < W; y += 9) { g.fillStyle = (y / 9) % 2 ? 'rgba(255,255,255,.018)' : 'rgba(0,0,0,.022)'; g.fillRect(0, y, L, 4.5); }
+  // soft overhead pool-lamp pool of light (elongated along the table under a two-shade lamp)
+  const lamp = g.createRadialGradient(L / 2, W / 2, 40, L / 2, W / 2, L * 0.5); lamp.addColorStop(0, 'rgba(255,244,205,.20)'); lamp.addColorStop(0.5, 'rgba(255,236,180,.08)'); lamp.addColorStop(1, 'rgba(255,230,170,0)');
+  g.save(); g.translate(L / 2, W / 2); g.scale(1.25, 0.85); g.translate(-L / 2, -W / 2); g.fillStyle = lamp; g.fillRect(-50, -80, L + 100, W + 160); g.restore();
+  const vig = g.createRadialGradient(L / 2, W / 2, L * 0.32, L / 2, W / 2, L * 0.66); vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(0,0,0,.30)');
+  g.fillStyle = vig; g.fillRect(0, 0, L, W);
+  // realistic cushion rail shadow falling onto the baize (soft, from the lamp above)
+  const cs = 26;
+  const band = (x, y, w, h, x0, y0, x1, y1) => { const sg = g.createLinearGradient(x0, y0, x1, y1); sg.addColorStop(0, 'rgba(0,0,0,.40)'); sg.addColorStop(0.35, 'rgba(0,0,0,.17)'); sg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sg; g.fillRect(x, y, w, h); };
+  band(0, 0, L, cs, 0, 0, 0, cs); band(0, W - cs, L, cs, 0, W, 0, W - cs);
+  band(0, 0, cs, W, 0, 0, cs, 0); band(L - cs, 0, cs, W, L, 0, L - cs, 0);
+  // thin dark seam where cushion meets slate
+  g.strokeStyle = 'rgba(0,0,0,.30)'; g.lineWidth = 1.2; g.strokeRect(0.6, 0.6, L - 1.2, W - 1.2);
+  // crisp kitchen (head string) line & foot spot
+  g.strokeStyle = 'rgba(255,250,235,.46)'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(HEAD_X, 0); g.lineTo(HEAD_X, W); g.stroke();
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.arc(FOOT_X + 0.8, W / 2 + 0.9, 3.6, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(255,252,240,.92)'; g.beginPath(); g.arc(FOOT_X, W / 2, 3.3, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(255,250,235,.38)'; g.lineWidth = 1; g.beginPath(); g.arc(FOOT_X, W / 2, 7.5, 0, Math.PI * 2); g.stroke();
+  g.restore();
   return c;
 }
 function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
@@ -333,7 +417,8 @@ const G = {
   remoteAim: null,
   aiTimer: 0, aiPlan: null,
   rackNo: 0,
-  colorMode: false, breaker: 0
+  colorMode: false, breaker: 0,
+  nineMode: false, game: '8', lowestAtShot: 1
 };
 const isAuthority = () => !(G.where === 'online' && Net.role === 'guest');
 
@@ -379,11 +464,23 @@ function rack() {
   G.balls = balls;
 }
 function cueBall() { return G.balls[0]; }
+// authentic 9-ball diamond rack: 1-ball at the front (apex), 9-ball in the center
+function rackNine() {
+  const balls = [newBall(0, HEAD_X, W / 2)];
+  const ids = [[1], [2, 3], [4, 9, 5], [6, 7], [8]];
+  const dx = R * 2 * Math.sqrt(3) / 2 + 0.3, dy = R * 2 + 0.3;
+  ids.forEach((row, i) => row.forEach((id, j) => balls.push(newBall(id, FOOT_X + i * dx, W / 2 + (j - (row.length - 1) / 2) * dy))));
+  G.balls = balls;
+}
+function lowestNine() { let m = 10; for (const b of G.balls) if (b.id >= 1 && !b.pocketed && b.id < m) m = b.id; return m; }
 
 function buildPlayers(list, matchType) {
   G.matchType = matchType;
   G.players = list.map((p, i) => ({ name: p.name, avatar: normAvatar(p.avatar, i), seat: p.seat, ai: !!p.ai, side: 0, color: null, wins: 0, eliminated: false }));
-  if (G.colorMode) {
+  if (G.nineMode) {
+    G.players.forEach((p, i) => { p.side = i; });
+    if (G.players.length === 1) G.players.push({ name: 'Nando', avatar: 'nando', seat: -1, ai: true, side: 1 });
+  } else if (G.colorMode) {
     G.players.forEach((p, i) => { p.side = i; });
   } else if (matchType === 'coop') {
     G.players.forEach(p => p.side = 0);
@@ -395,8 +492,10 @@ function buildPlayers(list, matchType) {
   }
 }
 
-function startMatch(list, matchType, keepWins) {
-  G.colorMode = matchType !== 'solo' && G.where !== 'solo';
+function startMatch(list, matchType, keepWins, game) {
+  G.game = (game || (G.where === 'online' && lobby.game) || prefs.game) === '9' ? '9' : '8';
+  G.nineMode = G.game === '9';
+  G.colorMode = !G.nineMode && matchType !== 'solo' && G.where !== 'solo';
   buildPlayers(list, matchType);
   if (!keepWins) { G.wins = [0, 0]; G.players.forEach(p => p.wins = 0); }
   newRack(0);
@@ -411,7 +510,12 @@ function newRack(breakerSide) {
   G.phase = 'place'; G.isBreak = true; G.open = true; G.groups = [null, null];
   G.winner = null; G.ballInHand = true; G.kitchen = true; G.power = 0; G.rackNo++;
   G.nextPtr = [0, 0];
-  if (G.colorMode) {
+  G.lowestAtShot = 1;
+  if (G.nineMode) {
+    rackNine();
+    G.breaker = ((breakerSide % G.players.length) + G.players.length) % G.players.length;
+    G.shooter = G.breaker;
+  } else if (G.colorMode) {
     G.players.forEach(p => { p.color = null; p.eliminated = false; });
     rackColors();
     G.breaker = ((breakerSide % G.players.length) + G.players.length) % G.players.length;
@@ -421,7 +525,7 @@ function newRack(breakerSide) {
     const mem = sideMembers(breakerSide);
     G.shooter = mem[0];
   }
-  G.message = G.players[G.shooter].name + ': drag the cue ball to place it, then tap Ready';
+  G.message = G.players[G.shooter].name + ': drag the cue ball to place it, then tap Ready' + (G.nineMode ? ' · 9-Ball: hit the 1-ball first' : '');
   G.aiTimer = 0; G.aiPlan = null;
 }
 
@@ -437,8 +541,12 @@ function strike(angle, power) {
   cb.vx = Math.cos(angle) * speed; cb.vy = Math.sin(angle) * speed;
   G.aim = angle; G.phase = 'moving'; G.ballInHand = false; G.strikeT = 0.18;
   resetEvents();
+  G.lowestAtShot = lowestNine();
   Snd.strike(power);
   puff(cb.x - Math.cos(angle) * R, cb.y - Math.sin(angle) * R);
+  if (power > 0.75) { // chalk-dust puff on hard shots & breaks
+    for (let i = 0; i < 10; i++) { const a = angle + Math.PI + (Math.random() - 0.5) * 1.6; G.particles.push({ x: cb.x - Math.cos(angle) * R * 1.2, y: cb.y - Math.sin(angle) * R * 1.2, vx: Math.cos(a) * (20 + Math.random() * 50), vy: Math.sin(a) * (20 + Math.random() * 50), life: 0.55 + Math.random() * 0.3, age: 0, kind: 'chalk', rot: 0, col: i % 3 ? '#a9c8ee' : '#e8f1fb' }); }
+  }
   G.message = '';
 }
 
@@ -667,12 +775,70 @@ function endGamePlayer(idx, why) {
   const ea = $('#endAvatar'); if (ea) { ea.src = avSrc(w.avatar); ea.alt = w.name + ' as ' + chickenName(w.avatar); ea.classList.remove('hidden'); }
   $('#endSub').textContent = (why ? why + ' ' : '') + 'Playing as ' + chickenName(w.avatar) + (w.color ? ' · ' + COLOR_LABEL[w.color] + ' balls' : '') + ' — Wins: ' + G.players.map(p => p.name + ' ' + (p.wins || 0)).join(' · ');
   $('#endOverlay').classList.remove('hidden');
-  Snd.crow(); flockReact('win'); banner('WINNER!'); featherBurst(L / 2, W / 2, 40);
+  Snd.crow(); setTimeout(() => Snd.winCluck(), 900); flockReact('win'); banner('WINNER!'); featherBurst(L / 2, W / 2, 40);
   $('#btnRematch2').textContent = (G.where === 'online' && Net.role === 'guest') ? '🔄 Ask for Rematch' : '🔄 Rematch';
   updateHud();
   netBroadcastState(true);
 }
+function nextPlayerIdx(from) { return (from + 1) % G.players.length; }
+function endGameNine(idx, why) {
+  G.phase = 'over'; G.winner = idx;
+  const w = G.players[idx]; w.wins = (w.wins || 0) + 1;
+  $('#endTitle').textContent = (w.ai ? '🐓 ' : '🏆 ') + w.name + ' wins!';
+  const ea = $('#endAvatar'); if (ea) { ea.src = avSrc(w.avatar); ea.alt = w.name + ' as ' + chickenName(w.avatar); ea.classList.remove('hidden'); }
+  $('#endSub').textContent = (why ? why + ' ' : '') + '9-Ball · Playing as ' + chickenName(w.avatar) + ' — Wins: ' + G.players.map(p => p.name + ' ' + (p.wins || 0)).join(' · ');
+  $('#endOverlay').classList.remove('hidden');
+  if (w.ai) Snd.bawk(); else { Snd.crow(); setTimeout(() => Snd.winCluck(), 900); }
+  flockReact(w.ai ? 'foul' : 'win'); banner(w.ai ? 'COCK-A-DOODLE!' : 'WINNER!'); featherBurst(L / 2, W / 2, 40);
+  $('#btnRematch2').textContent = (G.where === 'online' && Net.role === 'guest') ? '🔄 Ask for Rematch' : '🔄 Rematch';
+  updateHud();
+  netBroadcastState(true);
+}
+function evaluateNineShot() {
+  const si = G.shooter, shooter = G.players[si];
+  const pocketed = events.pocketed.slice();
+  const objPocketed = pocketed.filter(id => id !== 0);
+  const cueIn = pocketed.includes(0) || cueBall().pocketed;
+  const nineIn = pocketed.includes(9);
+  const wasBreak = G.isBreak;
+  const low = G.lowestAtShot || 1;
+  let foul = false, foulReason = '';
+  if (events.first === null) { foul = true; foulReason = 'No ball hit'; }
+  else if (events.first !== low) { foul = true; foulReason = 'Must hit the ' + low + '-ball first'; }
+  if (cueIn) { foul = true; foulReason = 'Chicken scratch'; }
+  if (wasBreak && !foul && objPocketed.length === 0 && events.railBalls.size < 4) { foul = true; foulReason = 'Weak break'; }
+  G.isBreak = false;
+
+  const nObj = objPocketed.length;
+  if (nineIn && !foul) {
+    if (nObj >= 2) banner('COMBO x' + nObj + '!');
+    react(wasBreak ? 'Golden break! 🥚' : 'Sank the 9! 🏆');
+    endGameNine(si, wasBreak ? 'Pocketed the 9-ball on the break!' : 'Legally pocketed the 9-ball!');
+    return;
+  }
+  if (nineIn && foul) respot(9); // 9-ball pocketed on a foul is re-spotted
+
+  if (nObj >= 2) { banner('COMBO x' + nObj + '!'); react('Cluck yeah! 🐔'); Snd.cluck(); }
+  else if (nObj === 1) { react(['Nice shot! 🎯', 'Egg-cellent!', 'Cluck yeah! 🐔'][Math.floor(Math.random() * 3)]); if (Math.random() < 0.5) Snd.cluck(); }
+
+  const kept = !foul && nObj > 0;
+  if (cueIn) { const cb = cueBall(); cb.pocketed = false; cb.sink = 0; cb.vx = 0; cb.vy = 0; placeCueDefault(); }
+  G.shooter = kept ? si : nextPlayerIdx(si);
+  const lowNow = lowestNine();
+  if (foul) {
+    G.ballInHand = true; G.kitchen = false; G.phase = 'place';
+    Snd.bawk(); banner(cueIn ? 'CHICKEN SCRATCH!' : 'FOWL BALL!'); react(cueIn ? 'Chicken scratch! 🐔' : 'Bawk! Foul!'); flockReact('foul');
+    G.message = foulReason + '! ' + G.players[G.shooter].name + ': ball in hand — drag the cue ball, then tap Ready · hit the ' + lowNow + '-ball first';
+  } else {
+    G.ballInHand = false; G.phase = 'aim';
+    G.message = (kept ? G.players[G.shooter].name + ' keeps the table!' : G.players[G.shooter].name + "'s turn") + ' · hit the ' + lowNow + '-ball first';
+  }
+  G.power = 0;
+  updateHud();
+  netBroadcastState(true);
+}
 function evaluateShot() {
+  if (G.nineMode) return evaluateNineShot();
   if (G.colorMode) return evaluateColorShot();
   const shooter = G.players[G.shooter], side = shooter.side, other = 1 - side;
   const pocketed = events.pocketed.slice();
@@ -785,7 +951,7 @@ function endGame(winSide, why) {
   $('#endTitle').textContent = (humans ? '🏆 ' : '🐓 ') + title;
   $('#endSub').textContent = (why ? why + ' ' : '') + 'Wins — ' + teamName(0) + ' ' + G.wins[0] + ' : ' + G.wins[1] + ' ' + teamName(1);
   $('#endOverlay').classList.remove('hidden');
-  if (humans) Snd.crow(); else Snd.bawk();
+  if (humans) { Snd.crow(); setTimeout(() => Snd.winCluck(), 900); } else Snd.bawk();
   flockReact(humans ? 'win' : 'foul');
   banner(humans ? 'WINNER!' : 'COCK-A-DOODLE!');
   featherBurst(L / 2, W / 2, 40);
@@ -799,7 +965,8 @@ function rematch() {
   const loserSide = G.winner === null ? 0 : 1 - G.winner;
   // alternate breaker
   $('#endOverlay').classList.add('hidden');
-  if (G.colorMode) newRack(((G.breaker || 0) + 1) % G.players.length);
+  if (G.nineMode) newRack(((G.breaker || 0) + 1) % G.players.length);
+  else if (G.colorMode) newRack(((G.breaker || 0) + 1) % G.players.length);
   else newRack(G.winner === null ? 0 : loserSide);
   updateHud(); netBroadcastState(true);
 }
@@ -807,6 +974,7 @@ function rematch() {
 /* ======================= AI ======================= */
 function legalTargetsFor(side) {
   const grp = G.groups[side];
+  if (G.nineMode) { const low = lowestNine(); return G.balls.filter(b => b.id === low && !b.pocketed); }
   const objs = G.balls.filter(b => b.id !== 0 && !b.pocketed);
   if (G.isBreak) return objs.filter(b => b.x === Math.min(...objs.map(o => o.x)));
   if (G.open || !grp) return objs.filter(b => b.id !== 8);
@@ -1190,14 +1358,23 @@ function drawBall(b) {
   let x = b.x, y = b.y, sc = 1, alpha = 1;
   if (b.pocketed) { if (b.sink <= 0) return; x = b.x + (b.px - b.x) * (1 - b.sink); y = b.y + (b.py - b.y) * (1 - b.sink); sc = 0.3 + 0.7 * b.sink; alpha = b.sink; }
   ctx.save(); ctx.globalAlpha = alpha;
-  if (!b.pocketed) { // contact shadow
-    ctx.fillStyle = 'rgba(0,0,0,.38)'; ctx.beginPath(); ctx.ellipse(x + 3.5, y + 4.5, R * 1.05, R * 0.85, 0, 0, Math.PI * 2); ctx.fill();
+  if (!b.pocketed) { // v4: soft directional shadow (away from the overhead lamp) + tight contact shadow
+    const away = Math.hypot(x - L / 2, y - W / 2) / (L / 2), ux = (x - L / 2) / (L / 2), uy = (y - W / 2) / (W / 2);
+    const ox = 3 + ux * 4 * Math.min(1, away), oy = 4 + uy * 3 * Math.min(1, away);
+    const ds = ctx.createRadialGradient(x + ox, y + oy, R * 0.3, x + ox, y + oy, R * 1.55);
+    ds.addColorStop(0, 'rgba(0,0,0,.42)'); ds.addColorStop(0.6, 'rgba(0,0,0,.20)'); ds.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = ds; ctx.beginPath(); ctx.ellipse(x + ox, y + oy, R * 1.6, R * 1.35, 0, 0, Math.PI * 2); ctx.fill();
+    const cc = ctx.createRadialGradient(x + 1.2, y + 1.8, R * 0.6, x + 1.2, y + 1.8, R * 1.12);
+    cc.addColorStop(0, 'rgba(0,0,0,.55)'); cc.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = cc; ctx.beginPath(); ctx.arc(x + 1.2, y + 1.8, R * 1.12, 0, Math.PI * 2); ctx.fill();
   }
   ctx.translate(x, y); ctx.scale(sc, sc);
   const id = b.id;
   const colored = G.colorMode && COLOR_HEX[b.colorGroup];
   const base = id === 0 ? '#f7f1e3' : colored ? colored : (G.colorMode && id === 8) ? '#16161c' : BALL_COLORS[id];
   const stripe = !G.colorMode && id > 8;
+  // 3D resin body: deeper rim darkening for a rounder sphere
+  
   ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.clip();
   // base sphere shading
   const g = ctx.createRadialGradient(-R * 0.35, -R * 0.4, R * 0.1, 0, 0, R * 1.15);
@@ -1219,7 +1396,8 @@ function drawBall(b) {
   }
   // bounce light
   ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.beginPath(); ctx.ellipse(R * 0.35, R * 0.45, R * 0.4, R * 0.22, -0.6, 0, Math.PI * 2); ctx.fill();
-  // medallion
+  // medallion (rotates with the ball so the number circle turns as it rolls)
+  ctx.save(); if (id !== 0) { ctx.rotate(b.rot * 0.35); const sq = 0.82 + 0.18 * Math.abs(Math.cos(b.rot * 0.35)); ctx.scale(1, sq); }
   if (id !== 0) {
     ctx.fillStyle = '#fbf7ec'; ctx.beginPath(); ctx.arc(0, 0, R * 0.5, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 0.6; ctx.stroke();
@@ -1231,6 +1409,13 @@ function drawBall(b) {
   } else {
     ctx.fillStyle = 'rgba(200,40,40,.0)';
   }
+  ctx.restore();
+  // glossy resin: fresnel rim light + sharp overhead specular highlight
+  const rim = ctx.createRadialGradient(0, 0, R * 0.78, 0, 0, R); rim.addColorStop(0, 'rgba(255,255,255,0)'); rim.addColorStop(0.85, 'rgba(255,255,255,.05)'); rim.addColorStop(1, 'rgba(255,255,255,.28)');
+  ctx.save(); ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.clip(); ctx.fillStyle = rim; ctx.fillRect(-R, -R, R * 2, R * 2);
+  const edge = ctx.createRadialGradient(R * 0.3, R * 0.35, R * 0.55, 0, 0, R * 1.05); edge.addColorStop(0, 'rgba(0,0,0,0)'); edge.addColorStop(1, 'rgba(0,0,0,.30)');
+  ctx.fillStyle = edge; ctx.fillRect(-R, -R, R * 2, R * 2); ctx.restore();
+  ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.beginPath(); ctx.ellipse(-R * 0.36, -R * 0.44, R * 0.17, R * 0.10, -0.7, 0, Math.PI * 2); ctx.fill();
   // specular highlight
   const hl = ctx.createRadialGradient(-R * 0.38, -R * 0.42, 0, -R * 0.38, -R * 0.42, R * 0.45);
   hl.addColorStop(0, 'rgba(255,255,255,.95)'); hl.addColorStop(0.4, 'rgba(255,255,255,.35)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
@@ -1272,16 +1457,24 @@ function drawCue(cb, angle, pull) {
   const len = view.portrait ? 250 : 330;
   // shadow
   ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.moveTo(start + 4, 4); ctx.lineTo(start + len + 4, 4 - 5); ctx.lineTo(start + len + 4, 4 + 8); ctx.lineTo(start + 4, 7); ctx.closePath(); ctx.fill();
-  // tip chalk blue
-  ctx.fillStyle = '#4d86c9'; ctx.fillRect(start, -2.6, 4, 5.2);
-  // ferrule brass
-  const fg = ctx.createLinearGradient(0, -3, 0, 3); fg.addColorStop(0, '#f4dc96'); fg.addColorStop(1, '#9a7428');
+  // blue-chalked leather tip (domed)
+  const tg = ctx.createLinearGradient(0, -2.6, 0, 2.6); tg.addColorStop(0, '#7fb0e6'); tg.addColorStop(0.5, '#4d86c9'); tg.addColorStop(1, '#2f5d96');
+  ctx.fillStyle = tg; ctx.beginPath(); ctx.moveTo(start + 4, -2.6); ctx.lineTo(start + 1.2, -2.4); ctx.quadraticCurveTo(start - 1.2, 0, start + 1.2, 2.4); ctx.lineTo(start + 4, 2.6); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(start + 0.6, -1.4, 1.2, 1.2);
+  // brass ferrule with shine line
+  const fg = ctx.createLinearGradient(0, -3, 0, 3); fg.addColorStop(0, '#fff0b8'); fg.addColorStop(0.35, '#e2c06a'); fg.addColorStop(0.7, '#b08a36'); fg.addColorStop(1, '#7a5a1c');
   ctx.fillStyle = fg; ctx.fillRect(start + 4, -2.8, 9, 5.6);
+  ctx.fillStyle = 'rgba(60,40,8,.6)'; ctx.fillRect(start + 12.4, -2.9, 0.8, 5.8);
   // shaft with wood grain
   const sg = ctx.createLinearGradient(0, -4, 0, 5); sg.addColorStop(0, '#f1d3a0'); sg.addColorStop(0.45, '#d9ad6e'); sg.addColorStop(1, '#9a6a34');
   ctx.fillStyle = sg; ctx.beginPath(); ctx.moveTo(start + 13, -3); ctx.lineTo(start + len * 0.62, -5); ctx.lineTo(start + len * 0.62, 5); ctx.lineTo(start + 13, 3); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = 'rgba(110,60,20,.35)'; ctx.lineWidth = 0.6;
   for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(start + 14, -1.5 + k * 1.4); ctx.lineTo(start + len * 0.62, -2.5 + k * 2.2); ctx.stroke(); }
+  // maple shaft: fine straight grain lines along the taper
+  ctx.save(); ctx.beginPath(); ctx.moveTo(start + 13, -3); ctx.lineTo(start + len * 0.62, -5); ctx.lineTo(start + len * 0.62, 5); ctx.lineTo(start + 13, 3); ctx.closePath(); ctx.clip();
+  for (let k = -4; k <= 4; k++) { ctx.strokeStyle = k % 2 ? 'rgba(150,95,40,.22)' : 'rgba(255,240,205,.28)'; ctx.lineWidth = 0.45; ctx.beginPath(); ctx.moveTo(start + 13, k * 0.75); ctx.lineTo(start + len * 0.62, k * 1.2); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(start + 13, -2.6, len * 0.62 - start - 13, 0.9);
+  ctx.restore();
   // feathered wrap detail near joint
   ctx.save();
   for (let k = 0; k < 3; k++) { const fx = start + len * 0.40 + k * 9; ctx.fillStyle = ['#f4e6c8', '#c8553a', '#e8c27a'][k]; ctx.beginPath(); ctx.ellipse(fx, 0, 3.2, 4.6 + k * 0.3, 0.3, 0, Math.PI * 2); ctx.fill(); }
@@ -1290,8 +1483,15 @@ function drawCue(cb, angle, pull) {
   const bg = ctx.createLinearGradient(0, -6, 0, 6); bg.addColorStop(0, '#5a2e18'); bg.addColorStop(0.5, '#3a1c0e'); bg.addColorStop(1, '#1e0e06');
   ctx.fillStyle = bg; ctx.beginPath(); ctx.moveTo(start + len * 0.62, -5); ctx.lineTo(start + len, -7); ctx.lineTo(start + len, 7); ctx.lineTo(start + len * 0.62, 5); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#d9b46a'; ctx.fillRect(start + len * 0.62, -5.2, 3, 10.4);
-  // wrap rings
-  ctx.fillStyle = 'rgba(230,200,140,.55)'; for (let k = 0; k < 4; k++) ctx.fillRect(start + len * 0.68 + k * 14, -5.6 - k * 0.15, 2, 11.4);
+  // Irish linen wrap: cream base with fine criss-cross weave
+  const wx0 = start + len * 0.67, wx1 = start + len * 0.90;
+  ctx.save(); ctx.beginPath(); ctx.moveTo(wx0, -5.4); ctx.lineTo(wx1, -6.4); ctx.lineTo(wx1, 6.4); ctx.lineTo(wx0, 5.4); ctx.closePath(); ctx.clip();
+  const lg2 = ctx.createLinearGradient(0, -6, 0, 6); lg2.addColorStop(0, '#efe0bc'); lg2.addColorStop(0.5, '#d8c295'); lg2.addColorStop(1, '#8f7650');
+  ctx.fillStyle = lg2; ctx.fillRect(wx0, -7, wx1 - wx0, 14);
+  ctx.strokeStyle = 'rgba(90,60,25,.35)'; ctx.lineWidth = 0.5;
+  for (let k = wx0 - 12; k < wx1 + 12; k += 3) { ctx.beginPath(); ctx.moveTo(k, -7); ctx.lineTo(k + 12, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(k, 7); ctx.lineTo(k + 12, -7); ctx.stroke(); }
+  ctx.restore();
+  ctx.fillStyle = '#d9b46a'; ctx.fillRect(wx0 - 1.5, -5.6, 1.8, 11.2); ctx.fillRect(wx1, -6.6, 1.8, 13.2);
   // butt cap
   ctx.fillStyle = '#111'; ctx.fillRect(start + len - 4, -7, 4, 14);
   if (pull > 2) { ctx.shadowColor = 'rgba(255,200,90,' + Math.min(0.9, pull / 60) + ')'; ctx.shadowBlur = 14; ctx.strokeStyle = 'rgba(255,210,110,.0)'; ctx.stroke(); }
@@ -1321,7 +1521,8 @@ function draw() {
   if (!myTurnControl && G.remoteAim) { aimAngle = G.remoteAim.a; }
   if (showAim) {
     const pr = predictAim(aimAngle);
-    ctx.save(); ctx.setLineDash([7, 6]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.85)';
+    ctx.save(); ctx.setLineDash([7, 6]); ctx.lineWidth = 2.2; ctx.strokeStyle = 'rgba(255,255,255,.92)';
+    ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 2;
     ctx.beginPath(); ctx.moveTo(cb.x + Math.cos(aimAngle) * R, cb.y + Math.sin(aimAngle) * R); ctx.lineTo(pr.gx, pr.gy); ctx.stroke();
     ctx.setLineDash([]);
     ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(pr.gx, pr.gy, R, 0, Math.PI * 2); ctx.stroke();
@@ -1339,6 +1540,18 @@ function draw() {
     if (shooter && shooter.ai && G.aiPlan) pull = G.power * 110;
     drawCue(cb, aimAngle, pull);
     if (aimPower > 0.005 && G.strikeT <= 0) drawPullMeter(cb, aimAngle, aimPower);
+  }
+
+  // 9-Ball: highlight the lowest ball on the table
+  if (G.nineMode && G.phase !== 'over') {
+    const lb = G.balls.find(q => q.id === lowestNine() && !q.pocketed);
+    if (lb) {
+      const pulse = 1 + Math.sin(performance.now() / 260) * 0.08;
+      ctx.save(); ctx.strokeStyle = 'rgba(255,224,120,.95)'; ctx.lineWidth = 2.4; ctx.shadowColor = 'rgba(255,200,80,.8)'; ctx.shadowBlur = 8;
+      ctx.beginPath(); ctx.arc(lb.x, lb.y, (R + 6) * pulse, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([3, 4]); ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.beginPath(); ctx.arc(lb.x, lb.y, (R + 10) * pulse, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // balls
@@ -1363,6 +1576,39 @@ function draw() {
     else { ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(0, 0, 3 * a + 1, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
   }
+  ctx.restore();
+  if (G.nineMode && G.players.length) drawNineBadge();
+}
+
+// on-screen lowest-ball indicator badge (kept upright in portrait)
+function drawNineBadge() {
+  const low = lowestNine();
+  const t = tableScreenRect();
+  ctx.save(); ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+  const label = G.phase === 'over' ? '9-Ball' : 'Hit the ' + low + '-ball first';
+  ctx.font = 'bold 12px Trebuchet MS';
+  const tw = ctx.measureText(label).width;
+  const bw = tw + 40, bh = 24;
+  const bx = view.portrait ? t.x + t.w / 2 - bw / 2 : t.x + t.w / 2 - bw / 2;
+  const by = view.portrait ? Math.max(2, t.y - bh - 4) : Math.max(2, t.y + 2);
+  const byy = view.portrait ? by : Math.max(2, t.y - 0) + 0;
+  // in landscape the top rail is thin; place badge just above the table if room, else on the top rail area
+  const yy = view.portrait ? by : (t.y >= bh + 3 ? t.y - bh - 3 : t.y + 4);
+  ctx.fillStyle = 'rgba(26,14,6,.86)'; roundRect(ctx, bx, yy, bw, bh, 12); ctx.fill();
+  ctx.strokeStyle = '#e8c27a'; ctx.lineWidth = 1.6; ctx.stroke();
+  // mini ball icon of the lowest ball
+  const cx = bx + 15, cy = yy + bh / 2, rr = 8.5;
+  const col = BALL_COLORS[low] || '#e8b51a', stripe = low > 8;
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.clip();
+  const bg = ctx.createRadialGradient(cx - 3, cy - 3, 1, cx, cy, rr * 1.2);
+  if (stripe) { bg.addColorStop(0, '#fffdf6'); bg.addColorStop(1, '#cfc5b0'); } else { bg.addColorStop(0, lighten(col, 0.5)); bg.addColorStop(0.6, col); bg.addColorStop(1, darken(col, 0.5)); }
+  ctx.fillStyle = bg; ctx.fillRect(cx - rr, cy - rr, rr * 2, rr * 2);
+  if (stripe) { ctx.fillStyle = col; ctx.fillRect(cx - rr, cy - rr * 0.55, rr * 2, rr * 1.1); }
+  ctx.fillStyle = '#fbf7ec'; ctx.beginPath(); ctx.arc(cx, cy, rr * 0.52, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#1a1a1a'; ctx.font = 'bold 8px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(low), cx, cy + 0.5);
+  ctx.restore();
+  ctx.font = 'bold 12px Trebuchet MS'; ctx.fillStyle = '#ffe8b0'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText(label, bx + 29, cy + 0.5);
   ctx.restore();
 }
 
@@ -1431,13 +1677,31 @@ function renderTeam(el, side) {
   el.innerHTML = '<div class="portraits">' + portraits + '</div><div class="tinfo"><div class="tname">' + esc(teamName(side)) + '</div><div class="tshot">' + esc(shot) + '</div><div class="rack">' + rack + '</div><div class="grp">' + label + '</div></div>';
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function renderNineHud() {
+  const el = $('#colorCards'), n = G.players.length;
+  el.className = 'n' + n + ' nine';
+  const low = lowestNine();
+  const onTable = G.balls.filter(b => b.id >= 1 && !b.pocketed).map(b => b.id).sort((a, b) => a - b);
+  el.innerHTML = G.players.map((p, i) => {
+    const active = G.phase !== 'over' && i === G.shooter;
+    const you = G.where === 'online' && p.seat === Net.seat ? ' <small>(you)</small>' : '';
+    const win = G.phase === 'over' && G.winner === i;
+    const label = win ? 'Winner!' : active ? (G.isBreak ? 'Breaking' : 'Shooting') : 'Waiting';
+    const dots = active && G.phase !== 'over' ? onTable.map(id => miniBall(id, false)).join('') : '';
+    return '<div class="pcard' + (active ? ' active' : '') + (win ? ' winner' : '') + '">'
+      + '<div class="pf' + (active ? ' shooter' : '') + '"><img src="' + avSrc(p.avatar) + '" alt="' + esc(p.name) + ' as ' + esc(chickenName(p.avatar)) + '"></div>'
+      + '<div class="pname">' + esc(p.name) + you + ' <span class="pwins">' + (p.wins || 0) + '</span></div>'
+      + '<div class="cdots">' + dots + '</div><div class="clabel' + (active ? ' has' : '') + '">' + label + (active && G.phase !== 'over' ? ' · lowest: ' + low : '') + '</div></div>';
+  }).join('');
+}
 function updateHud() {
   if (!G.players.length) return;
   const hud = $('#hud');
-  hud.classList.toggle('color-mode', !!G.colorMode);
-  $('#colorCards').classList.toggle('hidden', !G.colorMode);
-  $('#teamA').classList.toggle('hidden', !!G.colorMode); $('#teamB').classList.toggle('hidden', !!G.colorMode);
-  if (G.colorMode) renderColorHud(); else { renderTeam($('#teamA'), 0); renderTeam($('#teamB'), 1); }
+  const cards = !!G.colorMode || !!G.nineMode;
+  hud.classList.toggle('color-mode', cards);
+  $('#colorCards').classList.toggle('hidden', !cards);
+  $('#teamA').classList.toggle('hidden', cards); $('#teamB').classList.toggle('hidden', cards);
+  if (G.nineMode) renderNineHud(); else if (G.colorMode) renderColorHud(); else { renderTeam($('#teamA'), 0); renderTeam($('#teamB'), 1); }
   const s = G.players[G.shooter];
   let tl = '';
   if (G.phase === 'over') tl = 'Game over';
@@ -1446,7 +1710,7 @@ function updateHud() {
   else if (G.phase === 'moving') tl = 'Rolling…';
   else tl = s ? s.name + ' to shoot' : '';
   $('#turnLabel').textContent = tl;
-  $('#winsLabel').textContent = G.colorMode ? (G.phase === 'over' ? 'Free-for-all' : s && s.color ? COLOR_LABEL[s.color][0] + COLOR_LABEL[s.color].slice(1).toLowerCase() + ' balls' : 'Colors open') : G.wins[0] + ' – ' + G.wins[1];
+  $('#winsLabel').textContent = G.nineMode ? (G.phase === 'over' ? '9-Ball' : 'Lowest ball: ' + lowestNine()) : G.colorMode ? (G.phase === 'over' ? 'Free-for-all' : s && s.color ? COLOR_LABEL[s.color][0] + COLOR_LABEL[s.color].slice(1).toLowerCase() + ' balls' : 'Colors open') : G.wins[0] + ' – ' + G.wins[1];
   let msg = G.message;
   if (G.where === 'online' && s && !s.ai && s.seat !== Net.seat && G.phase !== 'moving' && G.phase !== 'over') msg = 'Watching ' + s.name + '…';
   else if (s && s.ai && G.phase !== 'moving' && G.phase !== 'over') msg = s.name + ' is lining up a shot…';
@@ -1558,7 +1822,7 @@ function confirmPlacement() {
     return;
   }
   G.phase = 'aim'; G.kitchen = false; G.ballInHand = false;
-  G.message = G.players[G.shooter].name + ': pull back from cue ball or stick, swing to aim, release to shoot';
+  G.message = G.players[G.shooter].name + ': pull back on the cue ball to shoot';
   updateHud(); sendPlace(true); netBroadcastState(true);
 }
 canvas.addEventListener('pointerup', endDrag);
@@ -1634,7 +1898,7 @@ function loop(now) {
 }
 
 /* ======================= networking ======================= */
-let lobby = { players: [], type: 'versus', ai: 'chill', started: false }; // host's online lobby
+let lobby = { players: [], type: 'versus', ai: 'chill', started: false, game: '8' }; // host's online lobby
 function netBroadcastState(full) {
   if (G.where !== 'online' || Net.role !== 'host' || G.screen !== 'game') return;
   const pkt = {
@@ -1643,7 +1907,7 @@ function netBroadcastState(full) {
     ph: G.phase, sh: G.shooter, gr: G.groups, op: G.open ? 1 : 0, br: G.isBreak ? 1 : 0, bih: G.ballInHand ? 1 : 0, ki: G.kitchen ? 1 : 0,
     w: G.winner, wins: G.wins, aim: G.aim, msg: G.message, mt: G.matchType, np: G.nextPtr,
     pl: G.players,
-    cm: G.colorMode ? 1 : 0, bk: G.breaker,
+    cm: G.colorMode ? 1 : 0, bk: G.breaker, nm: G.nineMode ? 1 : 0, lw: G.lowestAtShot,
     ids: G.balls.map(b => b.id), cg: G.balls.map(b => b.colorGroup || groupOf(b.id))
   };
   Net.broadcast(pkt);
@@ -1652,10 +1916,12 @@ function applySnap(d) {
   if (G.screen !== 'game') { G.screen = 'game'; $('#lobby').classList.add('hidden'); $('#game').classList.remove('hidden'); resize(); }
   G.players = (d.pl || []).map((p, i) => Object.assign({}, p, { avatar: normAvatar(p.avatar, i) })); G.matchType = d.mt;
   if (d.cm !== undefined) G.colorMode = !!d.cm;
+  if (d.nm !== undefined) { G.nineMode = !!d.nm; G.game = G.nineMode ? '9' : '8'; }
+  if (d.lw !== undefined) G.lowestAtShot = d.lw;
   if (d.bk !== undefined) G.breaker = d.bk;
   if (G.balls.length !== d.b.length || (d.ids && d.ids.some((id, i) => G.balls[i].id !== id))) {
     if (d.ids) G.balls = d.ids.map(id => newBall(id, 0, 0));
-    else if (G.colorMode) rackColors(); else rack();
+    else if (G.nineMode) rackNine(); else if (G.colorMode) rackColors(); else rack();
   }
   if (d.cg) d.cg.forEach((cg, i) => { if (G.balls[i]) G.balls[i].colorGroup = cg; });
   d.b.forEach((a, i) => { const b = G.balls[i]; const wasP = b.pocketed; b.x = a[0]; b.y = a[1]; b.pocketed = !!a[2]; if (b.pocketed && !wasP) { b.sink = 1; b.px = a[3]; b.py = a[4]; featherBurst(a[3], a[4]); Snd.pocket(); } if (!b.pocketed) b.sink = 0; });
@@ -1669,6 +1935,15 @@ function applySnap(d) {
 }
 function showGuestEnd() {
   const winSide = G.winner;
+  if (G.nineMode && G.players[winSide]) {
+    const w = G.players[winSide];
+    $('#endTitle').textContent = (w.ai ? '🐓 ' : '🏆 ') + w.name + ' wins!';
+    const ea = $('#endAvatar'); if (ea) { ea.src = avSrc(w.avatar); ea.alt = w.name; ea.classList.remove('hidden'); }
+    $('#endSub').textContent = '9-Ball · Playing as ' + chickenName(w.avatar) + ' — Wins: ' + G.players.map(p => p.name + ' ' + (p.wins || 0)).join(' · ');
+    $('#endOverlay').classList.remove('hidden');
+    $('#btnRematch2').textContent = '🔄 Ask for Rematch';
+    return;
+  }
   if (G.colorMode && G.players[winSide]) {
     const w = G.players[winSide];
     $('#endTitle').textContent = '🏆 ' + w.name + ' wins!';
@@ -1698,7 +1973,7 @@ function sendPlace(done) {
   else netBroadcastState(false);
 }
 
-function lobbyPacket() { return { t: 'lobby', players: lobby.players, type: lobby.type, ai: lobby.ai, code: Net.code }; }
+function lobbyPacket() { return { t: 'lobby', players: lobby.players, type: lobby.type, ai: lobby.ai, code: Net.code, game: lobby.game === '9' ? '9' : '8' }; }
 function renderRoomLobby() {
   $('#lobbySetup').classList.add('hidden'); $('#roomLobby').classList.remove('hidden');
   $('#roomCodeShow').textContent = Net.code || '----';
@@ -1710,14 +1985,26 @@ function renderRoomLobby() {
   bindRosterInputs();
   const rs = $('#roomSettings');
   const n = players.length;
-  const desc = '🎨 Free-for-All Colored Balls · ' + (n < 2 ? 'waiting for players' : n + ' players, everyone for themselves') + (n >= 2 ? ' (' + colorsFor(n).map(c => COLOR_LABEL[c][0] + COLOR_LABEL[c].slice(1).toLowerCase()).join(', ') + ')' : '');
+  const nine = lobby.game === '9';
+  let desc = nine ? '🔷 9-Ball · Diamond rack · hit the lowest ball first · sink the 9-ball to win · ' + (n < 2 ? 'waiting for players' : n + ' players, everyone for themselves')
+    : '🎨 Free-for-All Colored Balls · ' + (n < 2 ? 'waiting for players' : n + ' players, everyone for themselves') + (n >= 2 ? ' (' + colorsFor(n).map(c => COLOR_LABEL[c][0] + COLOR_LABEL[c].slice(1).toLowerCase()).join(', ') + ')' : '');
+  const gameSegHtml = '<div class="seg room-game" id="roomGameSeg"><button type="button" data-game="8"' + (nine ? '' : ' class="on"') + (isHost ? '' : ' disabled') + '><b>🎱 8-Ball</b><small>Free-for-All Colored Balls</small></button><button type="button" data-game="9"' + (nine ? ' class="on"' : '') + (isHost ? '' : ' disabled') + '><b>🔷 9-Ball</b><small>Lowest ball first · sink the 9</small></button></div>';
+  desc = (nine ? desc : desc);
   if (isHost) {
-    rs.innerHTML = '<p class="status">' + desc + '</p>';
+    rs.innerHTML = '<div class="step">Game</div>' + gameSegHtml + '<p class="status">' + desc + '</p>';
     $('#btnStartOnline').classList.toggle('hidden', n < 2);
   } else {
-    rs.innerHTML = '<p class="status">' + desc + ' · waiting for the host to start</p>';
+    rs.innerHTML = '<div class="step">Game</div>' + gameSegHtml + '<p class="status">' + desc + ' · waiting for the host to start</p>';
     $('#btnStartOnline').classList.add('hidden');
   }
+  bindRoomGameSeg();
+}
+function bindRoomGameSeg() {
+  $$('#roomGameSeg button').forEach(b => b.onclick = () => {
+    if (Net.role !== 'host') return;
+    lobby.game = b.dataset.game === '9' ? '9' : '8'; prefs.game = lobby.game; savePrefs();
+    Net.broadcast(lobbyPacket()); renderRoomLobby();
+  });
 }
 function bindRosterInputs() {
   $$('#roster input').forEach(inp => {
@@ -1765,8 +2052,8 @@ Net.on('message', ({ from, data }) => {
     else if (data.t === 'emote') { showEmote(from, data.text); Net.broadcast({ t: 'emotev', seat: from, text: data.text }); }
     else if (data.t === 'rematchReq') { toast(seatName(from) + ' wants a rematch!'); if (G.phase === 'over') $('#endSub').textContent += ' · ' + seatName(from) + ' wants a rematch!'; }
   } else {
-    if (data.t === 'lobby') { lobby = { players: data.players, type: data.type, ai: data.ai }; Net.code = data.code; if (G.screen !== 'game') renderRoomLobby(); }
-    else if (data.t === 'start') { G.where = 'online'; lobby = data.lobby; startMatch(lobby.players.map(p => ({ name: p.name, avatar: p.avatar, seat: p.seat })), 'versus', false); }
+    if (data.t === 'lobby') { lobby = { players: data.players, type: data.type, ai: data.ai, game: data.game === '9' ? '9' : '8' }; Net.code = data.code; if (G.screen !== 'game') renderRoomLobby(); }
+    else if (data.t === 'start') { G.where = 'online'; lobby = data.lobby; startMatch(lobby.players.map(p => ({ name: p.name, avatar: p.avatar, seat: p.seat })), 'versus', false, lobby.game); }
     else if (data.t === 'snap') applySnap(data);
     else if (data.t === 'aimv') { G.remoteAim = { a: data.a }; const s = G.players[G.shooter]; if (s && s.seat !== Net.seat) { G.aim = data.a; G.power = data.p || 0; updatePower(); } }
     else if (data.t === 'emotev') showEmote(data.seat, data.text);
@@ -1810,7 +2097,7 @@ function renderLobby() {
   $('#aiRow').classList.toggle('hidden', !solo);
   $('#localActions').classList.toggle('hidden', online);
   $('#onlineActions').classList.toggle('hidden', !online);
-  $('#namesNum').textContent = solo ? '2' : (online ? '2' : '3');
+  $('#namesNum').textContent = solo ? '3' : (online ? '3' : '4');
   const n = solo ? 1 : online ? 2 : G.count;
   const nl = $('#nameList');
   nl.innerHTML = '';
@@ -1828,8 +2115,9 @@ function renderLobby() {
     row.innerHTML = '<span class="avpick locked"><img src="' + AVATARS.nando + '" alt="Nando"></span><div class="pcol"><span class="ainame">Nando (Rooster AI)</span><span class="chkname static">Playing as <b>Nando</b></span></div><span class="tag">AI</span>';
     nl.appendChild(row);
   }
-  if (online) $('#namesBlock .step').innerHTML = '<span class="num">3</span> Default names <small class="hint">(edit in the room too)</small>';
+  if (online) $('#namesBlock .step').innerHTML = '<span class="num" id="namesNum">3</span> Default names <small class="hint">(edit in the room too)</small>';
   renderPreview();
+  $$('#gameSeg button').forEach(b => b.classList.toggle('on', b.dataset.game === prefs.game));
   const vh = $('#versusHint');
   if (vh) vh.textContent = 'Free-for-All Colored Balls';
 
@@ -1837,6 +2125,11 @@ function renderLobby() {
 function renderPreview() {
   const el = $('#teamPreview');
   const nm = i => esc(lobbyNames[i]);
+  if (prefs.game === '9') {
+    const who = G.where === 'solo' ? '<b class="a">' + nm(0) + '</b> vs <b class="b">Nando (Rooster AI)</b>' : G.where === 'online' ? '2–4 players, everyone for themselves' : Array.from({ length: G.count }, (_, i) => nm(i)).join(' vs ');
+    el.innerHTML = '🔷 <b>9-Ball</b> · ' + who + '<br>Diamond rack: 1-ball at the front, 9-ball in the center. Always hit the lowest ball first — pocket the 9-ball legally to win!';
+    return;
+  }
   if (G.where === 'solo') { el.innerHTML = '<b class="a">' + nm(0) + '</b> vs <b class="b">Nando (Rooster AI)</b>'; return; }
   if (G.where === 'online') {
     el.innerHTML = '🎨 <b>Free-for-All Colored Balls</b>: 2–4 players, everyone plays for themselves with their own color. Pocket a color to claim it, clear it, then sink the 8-ball to win! Host a room and share the code or invite link.';
@@ -1848,6 +2141,7 @@ function renderPreview() {
 $$('#whereSeg button').forEach(b => b.onclick = () => { G.where = b.dataset.where; prefs.where = G.where; savePrefs(); renderLobby(); });
 $$('#typeSeg button').forEach(b => b.onclick = () => { G.type = b.dataset.type; prefs.type = G.type; savePrefs(); renderLobby(); });
 $$('#countSeg button').forEach(b => b.onclick = () => { G.count = +b.dataset.count; prefs.count = G.count; savePrefs(); renderLobby(); });
+$$('#gameSeg button').forEach(b => b.onclick = () => { prefs.game = b.dataset.game === '9' ? '9' : '8'; savePrefs(); renderLobby(); });
 $$('#aiSeg button').forEach(b => b.onclick = () => { G.ai = b.dataset.ai; prefs.ai = G.ai; savePrefs(); renderLobby(); });
 function localList() { return Array.from({ length: G.count }, (_, i) => ({ name: lobbyNames[i], avatar: lobbyAvatars[i], seat: i })); }
 $('#btnStartLocal').onclick = () => {
@@ -1858,7 +2152,7 @@ $('#btnStartLocal').onclick = () => {
 $('#btnHost').onclick = () => {
   Snd.init();
   Net.host();
-  lobby = { players: [{ seat: 0, name: lobbyNames[0], avatar: lobbyAvatars[0] }], type: G.type, ai: G.ai };
+  lobby = { players: [{ seat: 0, name: lobbyNames[0], avatar: lobbyAvatars[0] }], type: G.type, ai: G.ai, game: prefs.game };
   renderRoomLobby();
 };
 $('#btnJoin').onclick = () => {
@@ -1866,7 +2160,7 @@ $('#btnJoin').onclick = () => {
   const code = Net.cleanCode($('#joinCode').value);
   $('#joinCode').value = code;
   if (code.length !== 4) { $('#onlineStatus').textContent = 'Enter the 4-character room code.'; return; }
-  Net.join(code); lobby = { players: [], type: 'versus', ai: 'chill' };
+  Net.join(code); lobby = { players: [], type: 'versus', ai: 'chill', game: '8' };
   renderRoomLobby();
   $('#roomStatus').textContent = 'Joining room ' + code + '…';
 };
@@ -1931,7 +2225,8 @@ requestAnimationFrame(loop);
 /* debug/testing hooks */
 window.CB = {
   G, view, w2s: (x, y) => { const q = worldToScreen(x, y); const r = canvas.getBoundingClientRect(); return { x: q.x + r.left, y: q.y + r.top }; }, strike: (a, p) => { strike(a, p); }, evaluateShot, startMatch, rematch, validCuePos,
-  state: () => ({ phase: G.phase, shooter: G.shooter, groups: G.groups.slice(), open: G.open, isBreak: G.isBreak, winner: G.winner, ballInHand: G.ballInHand, players: G.players.map(p => ({ name: p.name, side: p.side, ai: p.ai })), moving: moving(), balls: G.balls.map(b => ({ id: b.id, x: b.x, y: b.y, pocketed: b.pocketed })) }),
+  lowestNine, rackNine,
+  state: () => ({ nineMode: G.nineMode, game: G.game, lowest: G.balls.length ? lowestNine() : null, phase: G.phase, shooter: G.shooter, groups: G.groups.slice(), open: G.open, isBreak: G.isBreak, winner: G.winner, ballInHand: G.ballInHand, players: G.players.map(p => ({ name: p.name, side: p.side, ai: p.ai })), moving: moving(), balls: G.balls.map(b => ({ id: b.id, x: b.x, y: b.y, pocketed: b.pocketed })) }),
   setCue: (x, y) => { cueBall().x = x; cueBall().y = y; },
   pocketBall: id => { const b = G.balls.find(q => q.id === id); sinkBall(b, POCKETS[0]); },
   events
